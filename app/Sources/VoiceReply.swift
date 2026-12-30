@@ -20,14 +20,14 @@ struct IslandReply: Identifiable {
 
     /// The sessions counted here, so the figure is always the same one.
     static func count(_ all: [LiveSession]) -> String {
-        guard !all.isEmpty else { return "No hay sesiones de IA abiertas." }
+        guard !all.isEmpty else { return L("No hay sesiones de IA abiertas.") }
         func names(_ l: [LiveSession]) -> String { l.prefix(4).map(\.project).joined(separator: ", ") + (l.count > 4 ? "…" : "") }
         let busy = all.filter(\.isBusy), waiting = all.filter(\.isWaiting), quiet = all.count - busy.count - waiting.count
         var parts: [String] = []
-        if !waiting.isEmpty { parts.append("\(waiting.count) te espera\(waiting.count == 1 ? "" : "n") (\(names(waiting)))") }
-        if !busy.isEmpty { parts.append("\(busy.count) trabajando (\(names(busy)))") }
-        if quiet > 0 { parts.append("\(quiet) sin actividad") }
-        return "**\(all.count) \(all.count == 1 ? "sesión abierta" : "sesiones abiertas")**: " + parts.joined(separator: ", ") + "."
+        if !waiting.isEmpty { parts.append(L("\(waiting.count) te espera\(waiting.count == 1 ? "" : "n") (\(names(waiting)))")) }
+        if !busy.isEmpty { parts.append(L("\(busy.count) trabajando (\(names(busy)))")) }
+        if quiet > 0 { parts.append(L("\(quiet) sin actividad")) }
+        return "**\(all.count) \(all.count == 1 ? L("sesión abierta") : L("sesiones abiertas"))**: " + parts.joined(separator: ", ") + "."
     }
 
     static let maxLines = 8
@@ -118,7 +118,7 @@ final class VoiceAssistant {
                     return update("", true, false)
                 }
                 if self.chat.running {
-                    let now = m.tools.last ?? "pensando"
+                    let now = m.tools.last ?? L("pensando")
                     guard now != shown else { return }      // not on every word that arrives
                     shown = now
                     update(now.prefix(1).uppercased() + now.dropFirst() + "…", false, false)
@@ -131,7 +131,7 @@ final class VoiceAssistant {
         }
         let recap = Self.recap(before)
         before = []
-        chat.send(text, note: recap + "Pregunta hecha con la voz (puede tener palabras mal oídas). La respuesta se lee en una franja pequeña: máximo dos frases cortas, sin listas y sin contar lo que vas a hacer. Si propones un cambio de la isla, el botón Aplicar sale justo debajo.")
+        chat.send(text, note: recap + L("Pregunta hecha con la voz (puede tener palabras mal oídas). La respuesta se lee en una franja pequeña: máximo dos frases cortas, sin listas y sin contar lo que vas a hacer. Si propones un cambio de la isla, el botón Aplicar sale justo debajo."))
     }
 
     /// What was said and done without it, so "ciérrala" makes sense.
@@ -139,7 +139,7 @@ final class VoiceAssistant {
 
     static func recap(_ l: [(at: Date, heard: String, answer: String)], now: Date = Date()) -> String {
         let recent = l.filter { now.timeIntervalSince($0.at) < memory }
-        return recent.isEmpty ? "" : "Hace un momento, también con la voz: " + recent.map { "«\($0.heard)» → \($0.answer)" }.joined(separator: "; ") + ". "
+        return recent.isEmpty ? "" : L("Hace un momento, también con la voz: ") + recent.map { "«\($0.heard)» → \($0.answer)" }.joined(separator: "; ") + ". "
     }
 
     func stop() {
@@ -150,7 +150,7 @@ final class VoiceAssistant {
 }
 
 extension IslandController {
-    static let orderExamples = "«Pon el modo reunión», «mantén el Mac despierto dos horas», «llévame a» y un proyecto, «dile a» un proyecto «que corra las pruebas», «abre Claude en» un proyecto, «escanea mi Mac» o cualquier pregunta sobre tu Mac."
+    static let orderExamples = L("«Pon el modo reunión», «mantén el Mac despierto dos horas», «llévame a» y un proyecto, «dile a» un proyecto «que corra las pruebas», «abre Claude en» un proyecto, «escanea mi Mac» o cualquier pregunta sobre tu Mac.")
 
     /// What the user said while holding the order key.
     func order(_ said: String) {
@@ -158,52 +158,56 @@ extension IslandController {
         let pending = model.reply
         dismissReply()
         guard !said.trimmingCharacters(in: .whitespaces).isEmpty else {
-            return answer(IslandReply(heard: "…", icon: "mic.slash.fill", color: .orange, text: "No te oí. Mantén la tecla mientras hablas."))
+            return answer(IslandReply(heard: "…", icon: "mic.slash.fill", color: .orange, text: L("No te oí. Mantén la tecla mientras hablas.")))
         }
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-        var told = "hecho"
+        var told = L("hecho")
         func say(_ text: String, _ icon: String = "checkmark.circle.fill", _ color: Color = .green, _ actions: [IslandReply.Action] = []) {
             told = text
             answer(IslandReply(heard: said, icon: icon, color: color, text: text, actions: actions))
         }
         func awake(_ secs: Double?) { let r = awakeReply(secs, heard: said); told = r.text; answer(r) }
-        switch VoiceOrder.parse(said, sessions: model.ordered, apps: apps.compactMap(\.localizedName), projects: CodeProjects.shared.list) {
+        switch VoiceOrder.parse(said, sessions: model.ordered, apps: apps.compactMap(\.localizedName), projects: CodeProjects.shared.list,
+                                language: DictationStore.shared.config.locale.hasPrefix("en") ? "en" : "es") {
         case .nothing: return
         case .yes:
             // the voice alone never confirms: the same question again
             guard var p = pending, !p.thinking, p.actions.contains(where: { $0.tint != nil }) else { return askAssistant(said) }
-            if !p.text.hasPrefix("Confírmalo") { p.text = "Confírmalo con el botón. " + p.text }
+            if !p.text.hasPrefix(L("Confírmalo")) { p.text = L("Confírmalo con el botón. ") + p.text }
             return answer(p)
         case .undo:
             guard let u = lastUndo, Date().timeIntervalSince(u.at) < 120 else { return askAssistant(said) }
             u.run()
-            say("Deshecho.", "arrow.uturn.backward.circle.fill")
-        case .help: say("Puedes decir: " + Self.orderExamples, "mic.fill", .white)
+            say(L("Deshecho."), "arrow.uturn.backward.circle.fill")
+        case .help: say(L("Puedes decir: ") + Self.orderExamples, "mic.fill", .white)
         case .profile(let p):
             let before = model.prefs.profile
-            guard p != before else { return say("Ya estás en el perfil \(p.title).", p.icon) }
+            guard p != before else { return say(L("Ya estás en el perfil \(p.title)."), p.icon) }
             use(p)
-            say("Perfil **\(p.title)** activado.", p.icon, .green, [.init(title: "Deshacer", undoes: true) { [weak self] in self?.dismissReply(); self?.use(before) }])
+            say(L("Perfil **\(p.title)** activado."), p.icon, .green, [.init(title: L("Deshacer"), undoes: true) { [weak self] in self?.dismissReply(); self?.use(before) }])
         case .awake(let secs):
             awake(secs)
         case .awakeHowLong:
-            say("¿Cuánto tiempo lo mantengo despierto?", "cup.and.saucer.fill", .yellow, KeepAwake.choices.map { c in
+            say(L("¿Cuánto tiempo lo mantengo despierto?"), "cup.and.saucer.fill", .yellow, KeepAwake.choices.map { c in
                 .init(title: c.title) { [weak self] in if let self { self.answer(self.awakeReply(c.seconds, heard: said)) } }
             })
         case .awakeOff:
             KeepAwake.shared.stop()
-            say("El Mac ya puede dormirse solo.", "moon.fill", .white)
+            say(L("El Mac ya puede dormirse solo."), "moon.fill", .white)
         case .session(let id):
             guard let s = model.sessions.first(where: { $0.id == id }) else { return }
             let same = model.sessions.filter { $0.project == s.project }.count
-            guard goTo(s) else { return say("No encuentro la ventana de \(s.project).", "exclamationmark.triangle.fill", .orange) }
-            say("Te llevé a **\(s.project)**." + (same > 1 ? " Hay \(same) sesiones de ese proyecto: esta es la más urgente." : ""), "arrow.right.circle.fill")
+            guard goTo(s) else { return say(L("No encuentro la ventana de \(s.project)."), "exclamationmark.triangle.fill", .orange) }
+            say(L("Te llevé a **\(s.project)**.") + (same > 1 ? L(" Hay \(same) sesiones de ese proyecto: esta es la más urgente.") : ""), "arrow.right.circle.fill")
         case .waitingSession:
-            guard let s = model.ordered.first(where: \.isWaiting) else { return say("Ninguna sesión te está esperando.") }
+            guard let s = model.ordered.first(where: \.isWaiting) else { return say(L("Ninguna sesión te está esperando.")) }
             if goTo(s) { say("**\(s.label)**: " + waitText(s.waitingFor), "bubble.left.fill", .blue) }
         case .page(let p):
-            if !openByVoice(p) { Router.shared.open(p == .ports ? .projects : (p == .sessions ? .agents : (p == .disk ? .space : .performance))) }
+            if !openByVoice(p) { Router.shared.open(p == .sessions ? .agents : (p == .disk ? .space : .performance)) }
         case .section(let s): Router.shared.open(s)
+        case .ports:
+            Router.shared.exploreTab = .ports
+            Router.shared.open(.projects)
         case .scan: if !openByVoice(.scan) { Router.shared.open(.home); ScanStore.shared.run() }
         case .clean: use(.clean)               // it shows what it would delete and asks
         case .closeIdle: use(.closeIdle)       // the same
@@ -220,24 +224,24 @@ extension IslandController {
             let r = starting(folder, text, heard: said)
             told = r.text
             answer(r)
-        case .noSuchPlace(let name): say("No encuentro una sesión ni un proyecto que se llame «\(name)».", "questionmark.circle.fill", .orange)
+        case .noSuchPlace(let name): say(L("No encuentro una sesión ni un proyecto que se llame «\(name)»."), "questionmark.circle.fill", .orange)
         case .power(let a):
             // the word is the first press; the button, the second
             let busy = model.sessions.filter(\.isBusy).count
-            let what = a == .sleep ? (busy > 0 ? "Las sesiones de IA que trabajan se pausarán." : "") : PowerAction.warning(busy: busy)
-            say(["¿Pongo el Mac en reposo?", "¿Reinicio el Mac?", "¿Apago el Mac?"][PowerAction.allCases.firstIndex(of: a)!] + (what.isEmpty ? "" : " " + what), a.icon, .orange,
+            let what = a == .sleep ? (busy > 0 ? L("Las sesiones de IA que trabajan se pausarán.") : "") : PowerAction.warning(busy: busy)
+            say([L("¿Pongo el Mac en reposo?"), L("¿Reinicio el Mac?"), L("¿Apago el Mac?")][PowerAction.allCases.firstIndex(of: a)!] + (what.isEmpty ? "" : " " + what), a.icon, .orange,
                 [.init(title: a.title, tint: .red.opacity(0.75)) { [weak self] in self?.dismissReply(); self?.powerNow(a, heard: said) }, cancel])
         case .quit(let name):
             guard let app = apps.first(where: { $0.localizedName == name }), let path = app.bundleURL?.path else { return }
             let use = AppUsage(app: name, memory_mb: 0, cpu_pct: 0, processes: 1, bundle: path)
-            guard isQuittable(use) else { return say("\(name) no se puede cerrar desde aquí.", "xmark.circle.fill", .orange) }
-            guard !hostsSessions(path) else { return say("\(name) tiene sesiones de IA abiertas y se cortarían. Ciérrala tú si quieres.", "exclamationmark.triangle.fill", .orange) }
-            say("¿Cierro **\(name)**? Si tienes algo sin guardar, te preguntará.", "xmark.app.fill", .orange,
-                [.init(title: "Cerrar \(name)", tint: .red.opacity(0.75)) { [weak self] in self?.dismissReply(); quitApp(use, store: Store.shared) }, cancel])
+            guard isQuittable(use) else { return say(L("\(name) no se puede cerrar desde aquí."), "xmark.circle.fill", .orange) }
+            guard !hostsSessions(path) else { return say(L("\(name) tiene sesiones de IA abiertas y se cortarían. Ciérrala tú si quieres."), "exclamationmark.triangle.fill", .orange) }
+            say(L("¿Cierro **\(name)**? Si tienes algo sin guardar, te preguntará."), "xmark.app.fill", .orange,
+                [.init(title: L("Cerrar \(name)"), tint: .red.opacity(0.75)) { [weak self] in self?.dismissReply(); quitApp(use, store: Store.shared) }, cancel])
         case .status(let topic):
             guard model.prefs.enabled || topic == .sessions else {        // without the island nobody reads the figures: two readings, for the processor
                 LiveStats.shared.sample()
-                let wait = IslandReply(heard: said, text: "Midiendo…", thinking: true)
+                let wait = IslandReply(heard: said, text: L("Midiendo…"), thinking: true)
                 answer(wait)
                 Task {
                     try? await Task.sleep(for: .milliseconds(400))
@@ -256,13 +260,13 @@ extension IslandController {
         VoiceAssistant.shared.remember(said, told)
     }
 
-    private var cancel: IslandReply.Action { .init(title: "Cancelar") { [weak self] in self?.dismissReply() } }
+    private var cancel: IslandReply.Action { .init(title: L("Cancelar")) { [weak self] in self?.dismissReply() } }
 
     /// Which sessions, and the button that closes them.
     private func closing(_ p: SessionProposal, heard: String) -> IslandReply {
         IslandReply(heard: heard, icon: "xmark.circle.fill", color: .orange, text: p.question(), actions: [
             .init(title: p.button, tint: .red.opacity(0.75)) { [weak self] in
-                let wait = IslandReply(heard: heard, text: "Cerrando…", thinking: true)
+                let wait = IslandReply(heard: heard, text: L("Cerrando…"), thinking: true)
                 self?.answer(wait)
                 Task {
                     let r = await p.close()
@@ -270,42 +274,42 @@ extension IslandController {
                     // the user may be on something else by now
                     guard let now = self?.model.reply?.id, now == wait.id else { return }
                     self?.answer(IslandReply(heard: heard, icon: r.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill", color: r.ok ? .green : .orange, text: r.text,
-                                             actions: r.resume.isEmpty ? [] : [.init(title: "Copiar comando para retomarla") { copyText(r.resume); self?.dismissReply() }]))
+                                             actions: r.resume.isEmpty ? [] : [.init(title: L("Copiar comando para retomarla")) { copyText(r.resume); self?.dismissReply() }]))
                 }
             }, cancel])
     }
 
     private func awakeReply(_ secs: Double?, heard: String) -> IslandReply {
         stayAwake(secs)
-        guard KeepAwake.shared.until != nil else { return IslandReply(heard: heard, icon: "exclamationmark.triangle.fill", color: .orange, text: "macOS no me dejó mantenerlo despierto.") }
-        return IslandReply(heard: heard, icon: "cup.and.saucer.fill", color: .yellow, text: secs.map { "El Mac seguirá despierto \(fmtSpan(Int($0)))." } ?? "El Mac seguirá despierto hasta que lo quites.",
-                           actions: [.init(title: "Quitar", undoes: true) { [weak self] in KeepAwake.shared.stop(); self?.dismissReply() }])
+        guard KeepAwake.shared.until != nil else { return IslandReply(heard: heard, icon: "exclamationmark.triangle.fill", color: .orange, text: L("macOS no me dejó mantenerlo despierto.")) }
+        return IslandReply(heard: heard, icon: "cup.and.saucer.fill", color: .yellow, text: secs.map { L("El Mac seguirá despierto \(fmtSpan(Int($0))).") } ?? L("El Mac seguirá despierto hasta que lo quites."),
+                           actions: [.init(title: L("Quitar"), undoes: true) { [weak self] in KeepAwake.shared.stop(); self?.dismissReply() }])
     }
 
     private func statusReply(_ topic: VoiceOrder.Topic, heard: String) -> IslandReply {
         let live = LiveStats.shared
         func say(_ text: String, _ icon: String, _ color: Color) -> IslandReply { IslandReply(heard: heard, icon: icon, color: color, text: text) }
-        let mem = String(format: "**%.1f de %.0f GB** de memoria en uso", live.memUsedGB, live.memTotalGB) + (live.memLevel == .ok ? ", sin presión" : ", con presión")
-        let disk = "**\(fmtDisk(live.diskFreeGiB)) libres** de \(fmtDisk(live.diskTotalGiB)) de disco"
-        let cpu = "procesador al **\(live.cpuPct ?? 0)%**"
-        let battery = live.battery.map { "batería al **\($0.pct)%**" + ($0.charging ? ", con el cargador" : "") }
+        let mem = String(format: L("**%.1f de %.0f GB** de memoria en uso"), live.memUsedGB, live.memTotalGB) + (live.memLevel == .ok ? L(", sin presión") : L(", con presión"))
+        let disk = L("**\(fmtDisk(live.diskFreeGiB)) libres** de \(fmtDisk(live.diskTotalGiB)) de disco")
+        let cpu = L("procesador al **\(live.cpuPct ?? 0)%**")
+        let battery = live.battery.map { L("batería al **\($0.pct)%**") + ($0.charging ? L(", con el cargador") : "") }
         switch topic {
-        case .memory: return say("Hay " + mem + ".", "memorychip", live.memLevel.color)
-        case .disk: return say("Quedan " + disk + ".", "internaldrive", live.diskLevel.color)
-        case .cpu: return say(live.cpuPct == nil ? "Aún no tengo la medida del procesador." : cpu.prefix(1).uppercased() + cpu.dropFirst() + ".", "cpu", live.cpuLevel.color)
-        case .battery: return say(battery.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." } ?? "Este Mac no tiene batería.", "battery.75percent", .white)
+        case .memory: return say(L("Hay ") + mem + ".", "memorychip", live.memLevel.color)
+        case .disk: return say(L("Quedan ") + disk + ".", "internaldrive", live.diskLevel.color)
+        case .cpu: return say(live.cpuPct == nil ? L("Aún no tengo la medida del procesador.") : cpu.prefix(1).uppercased() + cpu.dropFirst() + ".", "cpu", live.cpuLevel.color)
+        case .battery: return say(battery.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." } ?? L("Este Mac no tiene batería."), "battery.75percent", .white)
         case .sessions: return say(IslandReply.count(model.sessions), "sparkles", .white)
         case .all:
             let s = IslandSummary(mem: live.memLevel, disk: live.diskLevel, cpuBusy: live.cpuBusy)
-            return say("**\(s.text).** Hay \(mem), \(cpu) y \(disk).", "gauge.with.dots.needle.33percent", s.level.color)
+            return say(L("**\(s.text).** Hay \(mem), \(cpu) y \(disk)."), "gauge.with.dots.needle.33percent", s.level.color)
         }
     }
 
     private func askAssistant(_ said: String) {
         guard !VoiceAssistant.isOff else {
-            return answer(IslandReply(heard: said, icon: "questionmark.circle.fill", color: .orange, text: "No conozco esa orden. Puedes decir: " + Self.orderExamples))
+            return answer(IslandReply(heard: said, icon: "questionmark.circle.fill", color: .orange, text: L("No conozco esa orden. Puedes decir: ") + Self.orderExamples))
         }
-        let r = IslandReply(heard: said, text: "Pensando…", thinking: true)
+        let r = IslandReply(heard: said, text: L("Pensando…"), thinking: true)
         answer(r)
         VoiceAssistant.shared.ask(said, limits: Store.shared.full?.agents.limits?.accounts ?? [:]) { [weak self] text, done, failed in
             guard let self, self.model.reply?.id == r.id else { return }
@@ -313,20 +317,20 @@ extension IslandController {
                 if p.action == .close { return self.answer(self.closing(p, heard: said)) }
                 let ok = self.goTo(p.sessions[0])
                 return self.answer(IslandReply(heard: said, icon: ok ? "arrow.right.circle.fill" : "exclamationmark.triangle.fill", color: ok ? .green : .orange,
-                                               text: ok ? "Te llevé a **\(p.sessions[0].project)**." : "No encuentro la ventana de \(p.sessions[0].project)."))
+                                               text: ok ? L("Te llevé a **\(p.sessions[0].project)**.") : L("No encuentro la ventana de \(p.sessions[0].project).")))
             }
             var now = r
-            now.text = text.isEmpty ? "Preparé una respuesta en la app." : text
+            now.text = text.isEmpty ? L("Preparé una respuesta en la app.") : text
             now.thinking = !done
             if done {
                 (now.icon, now.color) = failed ? ("exclamationmark.triangle.fill", .orange) : ("sparkles", .white)
-                now.actions = [.init(title: "Seguir en Macman") { [weak self] in self?.dismissReply(); self?.close(); Router.shared.continueVoice() }]
+                now.actions = [.init(title: L("Seguir en Macman")) { [weak self] in self?.dismissReply(); self?.close(); Router.shared.continueVoice() }]
                 if let p = VoiceAssistant.shared.chat.messages.last?.proposal {
                     now.text += "\n" + p.lines.joined(separator: " · ")
-                    now.actions.insert(.init(title: "Aplicar", tint: .accentColor) { [weak self] in
+                    now.actions.insert(.init(title: L("Aplicar"), tint: .accentColor) { [weak self] in
                         var p = p
                         p.apply()
-                        self?.answer(IslandReply(heard: said, text: "Aplicado.", actions: [.init(title: "Deshacer") { [weak self] in p.undo(); self?.dismissReply() }]))
+                        self?.answer(IslandReply(heard: said, text: L("Aplicado."), actions: [.init(title: L("Deshacer")) { [weak self] in p.undo(); self?.dismissReply() }]))
                     }, at: 0)
                 }
             }

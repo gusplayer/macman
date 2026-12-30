@@ -55,6 +55,8 @@ args = ["-I", "/path/to/macman/bin/mcp_server.py"]
 | `security_audit` | Security findings, without secret values |
 | `smart_care_report` | The last weekly report |
 | `stop_process` | **Action.** Asks one of your processes to quit |
+| `pause_process` | **Action.** Freezes what the memory guard is allowed to touch; it resumes by itself |
+| `resume_process` | **Action.** Resumes everything that is paused |
 | `clean_regenerable` | **Action.** Deletes files that rebuild themselves |
 
 With `--app`, the server adds `island_settings`, `propose_island` and `propose_sessions` for the app's

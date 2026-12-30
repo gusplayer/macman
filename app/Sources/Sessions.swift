@@ -118,7 +118,7 @@ final class LiveSampler: ObservableObject {
 
 enum SessionState: Int, CaseIterable {
     case working, waiting, paused, sleeping, remote
-    var title: String { ["Trabajando ahora", "Esperando tu respuesta", "En pausa", "Durmiendo", "Control remoto"][rawValue] }
+    var title: String { [L("Trabajando ahora"), L("Esperando tu respuesta"), L("En pausa"), L("Durmiendo"), L("Control remoto")][rawValue] }
     var color: Color { [Color.green, Color.blue, Color.yellow, Color.gray, Color.teal][rawValue] }
 }
 
@@ -163,12 +163,12 @@ struct SessionsView: View {
             header
             HStack {
                 Picker("", selection: $filter) {
-                    ForEach(SessionFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(SessionFilter.allCases, id: \.self) { Text(L10n.text($0.rawValue)).tag($0) }
                 }
                 .pickerStyle(.segmented).frame(maxWidth: 380)
                 Spacer()
                 Picker("Ordenar", selection: $sort) {
-                    ForEach(SessionSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    ForEach(SessionSort.allCases, id: \.self) { Text(L10n.text($0.rawValue)).tag($0) }
                 }
                 .frame(maxWidth: 200)
             }
@@ -239,28 +239,28 @@ struct SessionsView: View {
         guard let (a, s) = pending else { return "" }
         let name = s.project.components(separatedBy: "/").last ?? s.project
         switch a {
-        case .pause: return "¿Pausar \(name)?"
-        case .resume: return "¿Reanudar \(name)?"
-        case .close: return "¿Cerrar la sesión \(name)?"
-        case .closeAll: return "¿Cerrar \(name) y todo lo que lanzó?"
+        case .pause: return L("¿Pausar \(name)?")
+        case .resume: return L("¿Reanudar \(name)?")
+        case .close: return L("¿Cerrar la sesión \(name)?")
+        case .closeAll: return L("¿Cerrar \(name) y todo lo que lanzó?")
         }
     }
 
     private func pendingButton(_ a: SessionAction) -> String {
-        ["pause": "Pausar", "resume": "Reanudar", "close": "Cerrar sesión", "close-all": "Cerrar todo"][a.rawValue]!
+        ["pause": L("Pausar"), "resume": L("Reanudar"), "close": L("Cerrar sesión"), "close-all": L("Cerrar todo")][a.rawValue]!
     }
 
     private func pendingMessage(_ a: SessionAction, _ s: Session) -> String {
-        let working = s.state == .working ? " Está trabajando ahora: se interrumpirá lo que esté haciendo." : ""
+        let working = s.state == .working ? L(" Está trabajando ahora: se interrumpirá lo que esté haciendo.") : ""
         switch a {
         case .pause:
-            return "La sesión se congela al instante: deja de usar CPU y de gastar tokens, pero conserva su memoria (\(fmtMem(s.totalMemMB))). Reanúdala cuando quieras." + working
+            return L("La sesión se congela al instante: deja de usar CPU y de gastar tokens, pero conserva su memoria (\(fmtMem(s.totalMemMB))). Reanúdala cuando quieras.") + working
         case .resume:
-            return "Sigue exactamente donde quedó."
+            return L("Sigue exactamente donde quedó.")
         case .close:
-            return "Se cierra de forma ordenada y libera \(fmtMem(s.mem_mb)). La conversación queda guardada; te copio el comando para retomarla. Lo que lanzó (servidores, MCPs) se queda corriendo." + working
+            return L("Se cierra de forma ordenada y libera \(fmtMem(s.mem_mb)). La conversación queda guardada; te copio el comando para retomarla. Lo que lanzó (servidores, MCPs) se queda corriendo.") + working
         case .closeAll:
-            return "Cierra la sesión y detiene los \(s.children) procesos que lanzó (servidores, watchers, MCPs). Libera \(fmtMem(s.totalMemMB)). La conversación queda guardada." + working
+            return L("Cierra la sesión y detiene los \(s.children) procesos que lanzó (servidores, watchers, MCPs). Libera \(fmtMem(s.totalMemMB)). La conversación queda guardada.") + working
         }
     }
 
@@ -270,14 +270,14 @@ struct SessionsView: View {
         let res = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         var msg: String
         if res["ok"] as? Bool == true {
-            msg = ["pause": "Sesión en pausa", "resume": "Sesión reanudada", "close": "Sesión cerrada", "close-all": "Sesión y procesos cerrados"][a.rawValue]!
+            msg = ["pause": L("Sesión en pausa"), "resume": L("Sesión reanudada"), "close": L("Sesión cerrada"), "close-all": L("Sesión y procesos cerrados")][a.rawValue]!
             if let cmd = res["resume"] as? String {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(cmd, forType: .string)
-                msg += " · comando para retomarla copiado"
+                msg += L(" · comando para retomarla copiado")
             }
         } else {
-            msg = res["error"] as? String ?? "No se pudo completar"
+            msg = res["error"] as? String ?? L("No se pudo completar")
         }
         withAnimation(.spring) { toast = msg }
         store.refreshFull()
@@ -291,11 +291,11 @@ struct SessionsView: View {
         let sleeping = sessions.filter { $0.state == .sleeping }.count
         let mem = sessions.reduce(0) { $0 + $1.totalMemMB }
         let stats = HStack(spacing: 26) {
-            HeaderStat(value: Double(working), text: "\(working)", label: "trabajando", state: .working)
-            HeaderStat(value: Double(waiting), text: "\(waiting)", label: "esperando", state: .waiting)
-            HeaderStat(value: Double(sleeping), text: "\(sleeping)", label: "durmiendo", state: .sleeping)
+            HeaderStat(value: Double(working), text: "\(working)", label: L("trabajando"), state: .working)
+            HeaderStat(value: Double(waiting), text: "\(waiting)", label: L("esperando"), state: .waiting)
+            HeaderStat(value: Double(sleeping), text: "\(sleeping)", label: L("durmiendo"), state: .sleeping)
             Divider().frame(height: 34)
-            HeaderStat(value: Double(mem), text: fmtMem(mem), label: "memoria total")
+            HeaderStat(value: Double(mem), text: fmtMem(mem), label: L("memoria total"))
             LiveCPUStat(live: live)
         }
         .fixedSize()
@@ -348,7 +348,7 @@ struct LimitsStrip: View {
                     AccountAvatar(id: id, size: 22)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(id.name).font(.caption.weight(.medium)).lineLimit(1)
-                        ForEach([("five_hour", "5 h"), ("seven_day", "sem")], id: \.0) { key, lbl in
+                        ForEach([("five_hour", "5 h"), ("seven_day", L("sem"))], id: \.0) { key, lbl in
                             if let win = w[key] {
                                 let c: Color = win.used_pct >= 90 ? .red : (win.used_pct >= 70 ? .orange : .green)
                                 HStack(spacing: 4) {
@@ -370,7 +370,7 @@ struct LimitsStrip: View {
 struct LiveCPUStat: View {
     @ObservedObject var live: LiveSampler
     var body: some View {
-        HeaderStat(value: live.totalCPU, text: String(format: "%.0f%%", live.totalCPU), label: "CPU ahora")
+        HeaderStat(value: live.totalCPU, text: String(format: "%.0f%%", live.totalCPU), label: L("CPU ahora"))
     }
 }
 
@@ -481,7 +481,7 @@ struct SessionRow: View {
                     .frame(minWidth: 30, maxWidth: 130).frame(height: 30)
                     .help("CPU de los últimos minutos")
                 metric(String(format: "%.0f%%", cpuNow), "CPU", width: 52, color: cpuNow >= 100 ? .red : (cpuNow >= 40 ? .orange : .primary))
-                metric(fmtMem(memNow), "memoria", width: 72)
+                metric(fmtMem(memNow), L("memoria"), width: 72)
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(s.isCodex ? fmtTokens(s.tokens) : fmtUSD(s.usd)).font(.callout.weight(.semibold)).monospacedDigit()
                     if live.tokensPerMin > 0 {
@@ -497,7 +497,7 @@ struct SessionRow: View {
                         Button { act(s.isPaused ? .resume : .pause) } label: {
                             Image(systemName: s.isPaused ? "play.fill" : "pause.fill")
                         }
-                        .help(s.isPaused ? "Reanudar" : "Pausar: congela la sesión sin perder nada")
+                        .help(s.isPaused ? L("Reanudar") : L("Pausar: congela la sesión sin perder nada"))
                     }
                     Button { act(.close) } label: { Image(systemName: "xmark") }
                         .help("Cerrar la sesión (se puede retomar)")
@@ -527,15 +527,15 @@ struct SessionRow: View {
         var parts = [id.name]
         if let w = store.full?.agents.limits?.accounts?[s.account]?.windows {
             let five = w["five_hour"]?.used_pct, week = w["seven_day"]?.used_pct
-            if let five, let week { parts[0] += " (5 h \(five)% · sem \(week)%)" }
+            if let five, let week { parts[0] += L(" (5 h \(five)% · sem \(week)%)") }
         }
         if let m = s.model { parts.append(m.replacingOccurrences(of: "claude-", with: "")) }
         switch s.state {
-        case .working: parts.append("abierta \(fmtAge(s.age_s))")
-        case .paused: parts.append("en pausa")
-        case .waiting: parts.append("sin actividad hace \(fmtAge(s.idle_s))")
-        case .sleeping: parts.append("durmiendo hace \(fmtAge(s.idle_s))")
-        case .remote: parts.append("espera a que te conectes desde otro dispositivo")
+        case .working: parts.append(L("abierta \(fmtAge(s.age_s))"))
+        case .paused: parts.append(L("en pausa"))
+        case .waiting: parts.append(L("sin actividad hace \(fmtAge(s.idle_s))"))
+        case .sleeping: parts.append(L("durmiendo hace \(fmtAge(s.idle_s))"))
+        case .remote: parts.append(L("espera a que te conectes desde otro dispositivo"))
         }
         return parts.joined(separator: " · ")
     }
@@ -562,17 +562,17 @@ struct SessionDetail: View {
     var recommendations: [String] {
         var r: [String] = []
         if s.state == .sleeping && s.idle_s > 3 * 3600 {
-            r.append("Lleva \(fmtAge(s.idle_s)) sin usarse y retiene \(fmtMem(s.totalMemMB)). Ciérrala escribiendo /exit en su terminal; se puede retomar después.")
+            r.append(L("Lleva \(fmtAge(s.idle_s)) sin usarse y retiene \(fmtMem(s.totalMemMB)). Ciérrala escribiendo /exit en su terminal; se puede retomar después."))
         }
         if s.context_tokens > 500_000 {
-            r.append("Esta conversación es muy larga (\(fmtTokens(s.context_tokens)) tokens): cada mensaje tarda y gasta más. Escribe /compact en su terminal para resumirla, o empieza una nueva.")
+            r.append(L("Esta conversación es muy larga (\(fmtTokens(s.context_tokens)) tokens): cada mensaje tarda y gasta más. Escribe /compact en su terminal para resumirla, o empieza una nueva."))
         }
         let heavy = (s.children_detail ?? []).filter { $0.mem_mb > 400 }
         if !heavy.isEmpty && s.state != .working {
-            r.append("Dejó corriendo \(heavy.map(\.name).prefix(2).joined(separator: ", ")) (\(fmtMem(heavy.reduce(0) { $0 + $1.mem_mb }))). Si ya no los usas, detenlos abajo.")
+            r.append(L("Dejó corriendo \(heavy.map(\.name).prefix(2).joined(separator: ", ")) (\(fmtMem(heavy.reduce(0) { $0 + $1.mem_mb }))). Si ya no los usas, detenlos abajo."))
         }
         if let w = store.full?.agents.limits?.accounts?[s.account]?.windows?["seven_day"], w.used_pct >= 90 {
-            r.append("La cuenta \(id.name) va al \(w.used_pct)% de su límite semanal: usa otra cuenta para tareas pesadas.")
+            r.append(L("La cuenta \(id.name) va al \(w.used_pct)% de su límite semanal: usa otra cuenta para tareas pesadas."))
         }
         return r
     }
@@ -623,7 +623,7 @@ struct SessionDetail: View {
             HStack(spacing: 10) {
                 if s.interactive != true || s.isPaused {
                     Button { act(s.isPaused ? .resume : .pause) } label: {
-                        Label(s.isPaused ? "Reanudar" : "Pausar", systemImage: s.isPaused ? "play.fill" : "pause.fill")
+                        Label(s.isPaused ? L("Reanudar") : L("Pausar"), systemImage: s.isPaused ? "play.fill" : "pause.fill")
                     }
                 }
                 Button { act(.close) } label: { Label("Cerrar sesión", systemImage: "xmark.circle") }

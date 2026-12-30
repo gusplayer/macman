@@ -14,6 +14,7 @@ import time
 BIN = os.path.dirname(os.path.realpath(__file__))
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 sys.path.insert(0, BIN)
+from i18n import T  # noqa: E402
 import agents  # noqa: E402
 
 ROOT = os.path.join(agents.STATE, "quarantine")
@@ -78,17 +79,17 @@ def main():
         if "--json" in sys.argv:
             print(json.dumps(data, indent=1, ensure_ascii=False))
         elif not data:
-            print("La cuarentena está vacía.")
+            print(T("La cuarentena está vacía."))
         else:
             for b in data:
-                print("%s  %8s  %d elementos  se borra del todo %s" % (b["batch"], agents.fmt_mem(b["mb"]), len(b["items"]),
+                print(T("%s  %8s  %d elementos  se borra del todo %s") % (b["batch"], agents.fmt_mem(b["mb"]), len(b["items"]),
                       time.strftime("%d/%m %H:%M", time.localtime(b["expires"]))))
     elif cmd == "restore":
         print(json.dumps(restore(sys.argv[2]), ensure_ascii=False))
     elif cmd == "purge":
         print(json.dumps(purge(sys.argv[2] if len(sys.argv) > 2 else None)))
     else:
-        print("uso: quarantine.py [list [--json] | restore <lote> | purge [lote | --expired]]")
+        print(T("uso: quarantine.py [list [--json] | restore <lote> | purge [lote | --expired]]"))
         sys.exit(2)
 
 

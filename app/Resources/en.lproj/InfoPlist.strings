@@ -1,0 +1,3 @@
+"NSAppleEventsUsageDescription" = "To show on the island the YouTube video you have open in the browser, to take you to the tab of your session in the terminal, and to shut down or restart the Mac when you ask for it.";
+"NSMicrophoneUsageDescription" = "To type what you dictate while you hold the key down. The audio is transcribed on your Mac and is not saved.";
+"NSSpeechRecognitionUsageDescription" = "To turn what you dictate into text, without sending it to the internet.";

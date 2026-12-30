@@ -16,12 +16,14 @@ fi
 export MC_PYTHON
 export PYTHONDONTWRITEBYTECODE=1   # never write __pycache__ (inside the app it would break the signature)
 
+source "$MC_DIR/bin/lang.sh"; mc_lang="$MC_LANG"
 # shellcheck source=/dev/null
 source "$MC_DIR/config.sh"
 # choices made in the app (onboarding / preferences) override the defaults
 [ -f "$HOME/Library/Application Support/mac-care/settings.sh" ] && source "$HOME/Library/Application Support/mac-care/settings.sh"
 # personal overrides (hand-written, never touched by the app): extra EXCLUDE paths, thresholds…
 [ -f "$HOME/Library/Application Support/mac-care/local.sh" ] && source "$HOME/Library/Application Support/mac-care/local.sh"
+MC_LANG="$mc_lang"   # settings.sh has the user's choice; the language of whoever runs this goes first
 MC_STATE="$HOME/Library/Application Support/mac-care"
 # where code lives (same list as agents.dev_roots, without the transcript-based guesses)
 export DEV_ROOT   # the Python side (agents.dev_roots) reads it too
@@ -286,6 +288,7 @@ top_groups_text() {
 
 # "Brave Browser (21.9 GB) y Node / Bun (6.8 GB)" — top N groups, worded for notifications
 top_apps_text() {
-  app_groups | head -"${1:-2}" | awk -F'\t' '{a[NR]=sprintf("%s (%.1f GB)", $4, $1/1024)}
-    END{for(i=1;i<=NR;i++) printf "%s%s", (i==1?"":(i==NR?" y ":", ")), a[i]}'
+  app_groups | head -"${1:-2}" | awk -F'\t' -v and="$(T ' y ' ' and ')" -v ses="$(T '(sesiones)' '(sessions)')" '
+    {sub(/\(sesiones\)/, ses, $4); a[NR]=sprintf("%s (%.1f GB)", $4, $1/1024)}
+    END{for(i=1;i<=NR;i++) printf "%s%s", (i==1?"":(i==NR?and:", ")), a[i]}'
 }

@@ -1,0 +1,3 @@
+"NSAppleEventsUsageDescription" = "Para ver en la isla el video de YouTube que tienes abierto en el navegador, para llevarte a la pestaña de tu sesión en la terminal, y para apagar o reiniciar el Mac cuando lo pides.";
+"NSMicrophoneUsageDescription" = "Para escribir lo que dictas mientras mantienes pulsada la tecla. El audio se transcribe en tu Mac y no se guarda.";
+"NSSpeechRecognitionUsageDescription" = "Para convertir en texto lo que dictas, sin enviarlo a internet.";

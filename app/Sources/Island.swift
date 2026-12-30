@@ -16,16 +16,16 @@ enum IslandWidget: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .memory: return "Memoria RAM"
-        case .cpu: return "Procesador"
-        case .disk: return "Disco"
+        case .memory: return L("Memoria RAM")
+        case .cpu: return L("Procesador")
+        case .disk: return L("Disco")
         case .swap: return "Swap"
-        case .network: return "Red"
-        case .battery: return "Batería"
-        case .account: return "Cuenta de IA con más margen"
-        case .topApp: return "App que más usa"
-        case .spend: return "Gasto de IA, 5 h"
-        case .uptime: return "Tiempo encendido"
+        case .network: return L("Red")
+        case .battery: return L("Batería")
+        case .account: return L("Cuenta de IA con más margen")
+        case .topApp: return L("App que más usa")
+        case .spend: return L("Gasto de IA, 5 h")
+        case .uptime: return L("Tiempo encendido")
         }
     }
     static let defaults: [IslandWidget] = [.memory, .cpu, .disk, .account]
@@ -38,7 +38,7 @@ enum IslandWing: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .sessions: return "Sesiones de IA"
+        case .sessions: return L("Sesiones de IA")
         default: return IslandWidget(rawValue: rawValue)?.title ?? rawValue
         }
     }
@@ -49,34 +49,32 @@ enum IslandWing: String, CaseIterable, Identifiable {
 enum IslandStyle: String, CaseIterable, Identifiable {
     case face, faceOnly, icon
     var id: String { rawValue }
-    var title: String { self == .face ? "Cara y número" : (self == .faceOnly ? "Solo la cara" : "Icono y número") }
+    var title: String { self == .face ? L("Cara y número") : (self == .faceOnly ? L("Solo la cara") : L("Icono y número")) }
 }
 
 enum IslandTool: String, CaseIterable, Identifiable {
-    case scan, dictate, ask, awake, clean, ports, closeIdle, power
+    case scan, dictate, ask, awake, clean, closeIdle, power
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .scan: return "Escanear"
-        case .dictate: return "Dictar"
-        case .ask: return "Preguntar"
-        case .awake: return "No dormir"
-        case .clean: return "Liberar disco"
-        case .ports: return "Puertos"
-        case .closeIdle: return "Dormidas"
-        case .power: return "Apagar…"
+        case .scan: return L("Escanear")
+        case .dictate: return L("Dictar")
+        case .ask: return L("Preguntar")
+        case .awake: return L("No dormir")
+        case .clean: return L("Liberar disco")
+        case .closeIdle: return L("Dormidas")
+        case .power: return L("Apagar…")
         }
     }
     var help: String {
         switch self {
-        case .scan: return "Buscar qué mejorar en este Mac. Solo mira"
-        case .dictate: return "Dictar en la app que está delante"
-        case .ask: return "Pregúntale o pídele algo a Macman con la voz"
-        case .awake: return "Que el Mac no se duerma durante un rato"
-        case .clean: return "Ver qué se puede borrar para liberar espacio"
-        case .ports: return "Servidores abiertos en este Mac"
-        case .closeIdle: return "Cerrar sesiones de IA dormidas"
-        case .power: return "Reposo, reiniciar o apagar el Mac"
+        case .scan: return L("Buscar qué mejorar en este Mac. Solo mira")
+        case .dictate: return L("Dictar en la app que está delante")
+        case .ask: return L("Pregúntale o pídele algo a Macman con la voz")
+        case .awake: return L("Que el Mac no se duerma durante un rato")
+        case .clean: return L("Ver qué se puede borrar para liberar espacio")
+        case .closeIdle: return L("Cerrar sesiones de IA dormidas")
+        case .power: return L("Reposo, reiniciar o apagar el Mac")
         }
     }
     var icon: String {
@@ -86,13 +84,12 @@ enum IslandTool: String, CaseIterable, Identifiable {
         case .ask: return "bubble.left.and.text.bubble.right"
         case .awake: return "cup.and.saucer.fill"
         case .clean: return "internaldrive"
-        case .ports: return "network"
         case .closeIdle: return "moon.zzz"
         case .power: return "power"
         }
     }
     static let maxCount = 7            // what fits in the row
-    static let defaults: [IslandTool] = [.scan, .dictate, .ask, .awake, .ports, .closeIdle, .power]   // .clean: at the top, when the disk is low
+    static let defaults: [IslandTool] = [.scan, .dictate, .ask, .awake, .closeIdle, .power]   // .clean: at the top, when the disk is low
 }
 
 struct IslandPrefs: Equatable {
@@ -107,6 +104,7 @@ struct IslandPrefs: Equatable {
     var faces = Mood.faces
     var widgets = IslandWidget.defaults
     var tools = IslandTool.defaults
+    var media = true               // what is playing
     var eventWaiting = true, eventFinished = true, eventAlerts = true
 
     static func load(_ d: UserDefaults = .standard) -> IslandPrefs {
@@ -127,6 +125,7 @@ struct IslandPrefs: Equatable {
         if let f = d.string(forKey: "islandFaces")?.map(String.init), valid(faces: f) { p.faces = f }
         p.widgets = Array(list("islandWidgets", p.widgets).prefix(IslandWidget.maxCount))
         p.tools = list("islandTools", p.tools)
+        p.media = bool("islandMedia", true)
         p.eventWaiting = bool("islandEventWaiting", true)
         p.eventFinished = bool("islandEventFinished", true)
         p.eventAlerts = bool("islandEventAlerts", true)
@@ -144,6 +143,7 @@ struct IslandPrefs: Equatable {
         d.set(style.rawValue, forKey: "islandStyle"); d.set(faces.joined(), forKey: "islandFaces")
         d.set(widgets.map(\.rawValue).joined(separator: ","), forKey: "islandWidgets")
         d.set(tools.map(\.rawValue).joined(separator: ","), forKey: "islandTools")
+        d.set(media, forKey: "islandMedia")
         d.set(eventWaiting, forKey: "islandEventWaiting"); d.set(eventFinished, forKey: "islandEventFinished"); d.set(eventAlerts, forKey: "islandEventAlerts")
     }
 }
@@ -151,7 +151,7 @@ struct IslandPrefs: Equatable {
 // MARK: - State
 
 enum IslandMode: Equatable { case hidden, compact, peek, expanded, dictation, reply }
-enum IslandPage: Equatable { case main, ports, power, awake, memory, cpu, disk, profiles, sessions, scan }
+enum IslandPage: Equatable { case main, power, awake, memory, cpu, disk, profiles, sessions, scan }
 
 extension IslandWidget {
     /// Where pressing its card leads: a page of the island, or a section of the app.
@@ -174,18 +174,18 @@ struct IslandSummary: Equatable {
 
     init(mem: Level, disk: Level, cpuBusy: Bool, waiting: Int = 0, busy: Int = 0) {
         if disk == .danger {
-            (level, text, page) = (disk, "Casi no queda disco", .disk)
+            (level, text, page) = (disk, L("Casi no queda disco"), .disk)
         } else if mem == .danger {
-            (level, text, page) = (mem, "Memoria al límite", .memory)
+            (level, text, page) = (mem, L("Memoria al límite"), .memory)
         } else if waiting > 0 {
-            (level, text, page, waits) = (.ok, waiting == 1 ? "1 sesión te espera" : "\(waiting) sesiones te esperan", nil, true)
+            (level, text, page, waits) = (.ok, waiting == 1 ? L("1 sesión te espera") : L("\(waiting) sesiones te esperan"), nil, true)
         } else if mem > .ok {
-            (level, text, page) = (mem, "Memoria exigida", .memory)
+            (level, text, page) = (mem, L("Memoria exigida"), .memory)
         } else if cpuBusy {
-            (level, text, page) = (.busy, "Procesador al máximo", .cpu)
+            (level, text, page) = (.busy, L("Procesador al máximo"), .cpu)
         } else if disk > .ok {
-            (level, text, page) = (disk, "Queda poco disco", .disk)
-        } else { (level, text, page) = (.ok, busy > 0 ? "Todo bien · \(busy) trabajando" : "Todo bien", nil) }
+            (level, text, page) = (disk, L("Queda poco disco"), .disk)
+        } else { (level, text, page) = (.ok, busy > 0 ? L("Todo bien · \(busy) trabajando") : L("Todo bien"), nil) }
     }
 }
 
@@ -212,8 +212,6 @@ final class IslandModel {
     var prefs = IslandPrefs()
     var sessions: [LiveSession] = []
     var dictation: DictationState?
-    var ports: [ExPort]?
-    var portsError: String?
     var awakeUntil: Date?
     var armed: PowerAction?             // pressed once, waiting for the second click
     var powerError: String?
@@ -226,6 +224,7 @@ final class IslandModel {
     var dictationNote: String?          // why the last dictation was not typed
     var recordingSince: Date?
     var reply: IslandReply?             // the answer to a spoken order
+    var media: MediaTrack?              // what is playing, or was a moment ago
 
     /// Waiting for the user first (longest wait first), then the ones at work.
     var rows: [LiveSession] {
@@ -272,9 +271,9 @@ final class IslandModel {
     var more: Int { max(0, sessions.count - rows.count) }
     var moreText: String {
         let ids = Set(rows.map(\.sessionId)), rest = sessions.filter { !ids.contains($0.sessionId) }, asleep = rest.filter { isAsleep($0) }.count
-        let sleeping = asleep == 1 ? "1 dormida" : "\(asleep) dormidas"
+        let sleeping = asleep == 1 ? L("1 dormida") : L("\(asleep) dormidas")
         if asleep == rest.count { return sleeping }
-        return (rest.count == 1 ? "1 sesión más" : "\(rest.count) sesiones más") + (asleep > 0 ? ", \(sleeping)" : "")
+        return (rest.count == 1 ? L("1 sesión más") : L("\(rest.count) sesiones más")) + (asleep > 0 ? ", \(sleeping)" : "")
     }
 
     /// Beside the name: the folder, or what tells apart two sessions that would read the same.
@@ -283,7 +282,7 @@ final class IslandModel {
         let same = sessions.filter { $0.label == s.label && $0.sessionId != s.sessionId }
         guard !same.isEmpty else { return nil }
         if !same.contains(where: { $0.account == s.account && $0.provider == s.provider }) { return s.provider == .codex ? "Codex" : s.account.capitalized }
-        return s.startedAt.map { "abierta hace " + fmtSpan(max(0, Int(now.timeIntervalSince1970 - $0 / 1000))) }
+        return s.startedAt.map { L("abierta hace ") + fmtSpan(max(0, Int(now.timeIntervalSince1970 - $0 / 1000))) }
     }
 
     /// Sessions that finished a long task and the user has not gone back to: id and when. There is no way
@@ -325,7 +324,7 @@ final class IslandModel {
 enum IslandMetrics {
     static let ear: CGFloat = 6, edge: CGFloat = 10, between: CGFloat = 10
     static let width: CGFloat = 560, pageRows = 5, allRows = 10, scanRows = 7
-    static let widget: CGFloat = 68, row: CGFloat = 30, tools: CGFloat = 50, gap: CGFloat = 10, bottom: CGFloat = 14
+    static let widget: CGFloat = 68, row: CGFloat = 30, media: CGFloat = 54, tools: CGFloat = 50, gap: CGFloat = 10, bottom: CGFloat = 14
 
     @MainActor static func size(_ mode: IslandMode, _ m: IslandModel, notch: CGSize, bar: CGFloat) -> CGSize {
         let resting = closedWidth(m, notch: notch.width) + 2 * ear
@@ -341,13 +340,14 @@ enum IslandMetrics {
             var main: CGFloat = 0
             if !m.prefs.widgets.isEmpty { main += widget + gap }
             main += CGFloat(max(1, m.rows.count + (m.more > 0 ? 1 : 0))) * row + gap
+            // above the buttons, which stay at the bottom: under a double click there must be the same as always
+            if m.media != nil { main += media + gap }
             if !m.prefs.tools.isEmpty { main += tools }
             // The other pages are never lower than the main one: the pointer is on the button that
             // opened them, at the bottom, and it would be left outside, which closes the island.
             var h = main
             switch m.page {
             case .main: break
-            case .ports: h = max(main, 30 + gap + CGFloat(max(1, min(m.ports?.count ?? 1, 7))) * row)
             case .power, .awake, .profiles: h = max(main, 30 + gap + tools + gap + tools)
             case .sessions: h = max(main, 30 + gap + CGFloat(max(1, min(m.sessions.count, allRows))) * row)
             case .scan:
@@ -358,6 +358,8 @@ enum IslandMetrics {
             return CGSize(width: max(width, resting), height: bar + 4 + h + bottom)
         }
     }
+
+    static let mediaCell: CGFloat = 20
 
     /// Fixed per measure, so the island does not move with every reading.
     @MainActor static func cell(_ w: IslandWing, _ m: IslandModel) -> CGFloat {
@@ -375,7 +377,9 @@ enum IslandMetrics {
     /// Without a notch, one row as wide as what it shows. With it, both sides as wide as the fuller
     /// one, so the island stays centred; what is left over goes next to the notch, where it is not seen.
     @MainActor static func closedWidth(_ m: IslandModel, notch: CGFloat) -> CGFloat {
-        let l = sideWidth(m.prefs.left, m), r = sideWidth(m.prefs.right, m)
+        // the picture opens the left side and the wave closes the right one
+        func side(_ s: [IslandWing]) -> CGFloat { sideWidth(s, m) + (m.media == nil ? 0 : mediaCell + (s.isEmpty ? 0 : between)) }
+        let l = side(m.prefs.left), r = side(m.prefs.right)
         if notch == 0 { return max(l + r + (l > 0 && r > 0 ? between : 0) + 2 * edge, 60) }
         return notch + (max(l, r) > 0 ? 2 * (max(l, r) + edge + between) : 0)
     }
@@ -425,7 +429,7 @@ final class IslandPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         animationBehavior = .none
-        title = "Isla de Macman"
+        title = L("Isla de Macman")
         appearance = NSAppearance(named: .darkAqua)     // black in light mode too, like the notch
     }
     override var canBecomeKey: Bool { false }     // the focus stays in the terminal
@@ -527,7 +531,7 @@ final class IslandSurface: NSObject {
         return p
     }
 
-    private static func behavior(_ p: IslandPrefs) -> NSWindow.CollectionBehavior {
+    static func behavior(_ p: IslandPrefs) -> NSWindow.CollectionBehavior {
         let base: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         return p.fullscreen ? base.union(.fullScreenAuxiliary) : base
     }
@@ -613,7 +617,8 @@ final class IslandController: NSObject {
             .sink { [weak self] a in MainActor.assumeIsolated { self?.appsChanged(a) } }.store(in: &bag)
         DictationStore.shared.$state.receive(on: DispatchQueue.main)
             .sink { [weak self] s in MainActor.assumeIsolated { self?.dictation(s) } }.store(in: &bag)
-        LiveStats.shared.onSample = { [weak self] in self?.powerSource(); self?.model.forgetDone(); self?.update() }
+        LiveStats.shared.onSample = { [weak self] in self?.powerSource(); self?.model.forgetDone(); self?.readMedia(); self?.update() }
+        NowPlaying.shared.onChange = { [weak self] in IslandMusic.shared.follow(NowPlaying.shared.track); self?.readMedia(); self?.update() }
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.prefsChanged() } }.store(in: &bag)
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification).receive(on: DispatchQueue.main)
@@ -641,6 +646,40 @@ final class IslandController: NSObject {
         update()
     }
 
+    /// With the pointer on the open island its card neither comes nor goes: it would move the buttons.
+    private func readMedia() {
+        var t = NowPlaying.shared.track.flatMap { $0.isCurrent() ? $0 : nil }
+        if isOpen, pointerOnOpen, (t == nil) != (model.media == nil) {
+            guard var kept = model.media else { return }
+            (kept.elapsed, kept.at) = (kept.position(), Date())
+            kept.playing = false
+            t = kept
+        }
+        if t != model.media { model.media = t }
+    }
+
+    func media(_ c: MediaCommand) { NowPlaying.shared.send(c) }
+
+    /// What the card shows, hanging from the island where it was pressed: the video of a browser's tab, or
+    /// the song. Again: it goes away.
+    func hang() {
+        guard let t = model.media else { return }
+        if IslandVideo.shared.isOpen || IslandMusic.shared.isOpen { IslandVideo.shared.close(); return IslandMusic.shared.close() }
+        let s = surfaces.first { $0.mode == .expanded } ?? surfaces.first(where: \.underPointer)
+        if BrowserTabs.known.contains(t.bundle) { return IslandVideo.shared.open(t, on: s) }
+        close()
+        IslandMusic.shared.open(on: s)
+    }
+
+    func openPlayer(_ bundle: String? = nil) {
+        if bundle ?? model.media?.bundle == Bundle.main.bundleIdentifier { return close() }      // the video that hangs from the island
+        guard let id = bundle ?? model.media?.bundle, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
+        close()
+        let c = NSWorkspace.OpenConfiguration()
+        c.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: c)
+    }
+
     private var pointerOnOpen: Bool { surfaces.contains { $0.mode == .expanded && $0.pointerInside } }
 
     private func appsChanged(_ apps: [AppUsage]) {
@@ -666,6 +705,8 @@ final class IslandController: NSObject {
         surfaces.forEach { $0.prefsChanged() }
         if !model.prefs.enabled { hovering = nil; unpin(); model.peek = nil; queue = [] }
         LiveStats.shared.run(every: model.prefs.enabled ? 5 : 0)
+        NowPlaying.shared.run(model.prefs.enabled && model.prefs.media)
+        readMedia()
         screensChanged()
     }
 
@@ -684,6 +725,8 @@ final class IslandController: NSObject {
             gone.remove()
         }
         update()
+        IslandVideo.shared.place()
+        IslandMusic.shared.place()
     }
 
     /// The displays the user chose for the island at rest.
@@ -751,7 +794,7 @@ final class IslandController: NSObject {
         guard model.prefs.enabled, let s = resting.first(where: \.underPointer) ?? resting.first else { return false }
         pin(s)
         update()
-        if page == .ports { use(.ports) } else { open(page) }
+        open(page)
         return true
     }
 
@@ -874,8 +917,8 @@ final class IslandController: NSObject {
         switch e {
         case .needsInput(let s):
             guard model.prefs.eventWaiting else { return }
-            show(IslandPeek(icon: "bubble.left.fill", color: .waits, title: "\(s.label) espera tu respuesta", detail: (s.title == nil ? "" : s.project + " · ") + waitText(s.waitingFor),
-                            button: "Ir", kind: .waits, sessions: [(s, 0)]) { [weak self] in self?.visit(s) })
+            show(IslandPeek(icon: "bubble.left.fill", color: .waits, title: L("\(s.label) espera tu respuesta"), detail: (s.title == nil ? "" : s.project + " · ") + waitText(s.waitingFor),
+                            button: L("Ir"), kind: .waits, sessions: [(s, 0)]) { [weak self] in self?.visit(s) })
         case .finished(let s, let secs):
             guard model.prefs.eventFinished, !isInFront(s) else { return }
             show(finished([(s, secs)]))
@@ -892,17 +935,17 @@ final class IslandController: NSObject {
         var seen: Set<String> = []
         let l = all.filter { seen.insert($0.session.sessionId).inserted }
         if l.count == 1 {
-            let s = l[0].session, worked = "trabajó " + fmtSpan(l[0].seconds)
-            return IslandPeek(icon: "checkmark.circle.fill", color: .green, title: "\(s.label) terminó", detail: s.title == nil ? worked.prefix(1).uppercased() + worked.dropFirst() : s.project + " · " + worked,
-                              button: "Ir", kind: .finished, sessions: l) { [weak self] in self?.visit(s) }
+            let s = l[0].session, worked = L("trabajó ") + fmtSpan(l[0].seconds)
+            return IslandPeek(icon: "checkmark.circle.fill", color: .green, title: L("\(s.label) terminó"), detail: s.title == nil ? worked.prefix(1).uppercased() + worked.dropFirst() : s.project + " · " + worked,
+                              button: L("Ir"), kind: .finished, sessions: l) { [weak self] in self?.visit(s) }
         }
-        return IslandPeek(icon: "checkmark.circle.fill", color: .green, title: "\(l.count) sesiones terminaron", detail: l.map(\.session.label).joined(separator: ", "),
-                          button: "Ver", kind: .finished, sessions: l) { [weak self] in _ = self?.openByVoice(.sessions) }
+        return IslandPeek(icon: "checkmark.circle.fill", color: .green, title: L("\(l.count) sesiones terminaron"), detail: l.map(\.session.label).joined(separator: ", "),
+                          button: L("Ver"), kind: .finished, sessions: l) { [weak self] in _ = self?.openByVoice(.sessions) }
     }
 
     func alert(_ a: AlertItem) {
         guard showsAlerts else { return }
-        show(IslandPeek(icon: a.category.icon, color: a.uiLevel.color, title: a.title, detail: a.message, button: "Ver") {
+        show(IslandPeek(icon: a.category.icon, color: a.uiLevel.color, title: a.title, detail: a.message, button: L("Ver")) {
             Router.shared.openAlerts(focus: a.ts)
         })
     }
@@ -958,7 +1001,7 @@ final class IslandController: NSObject {
         if app.bundleIdentifier?.hasPrefix("dev.warp.") == true, let tab = terminalTab(of: s.pid) {
             NSWorkspace.shared.open([tab], withApplicationAt: url, configuration: c)
         } else {
-            NSWorkspace.shared.openApplication(at: url, configuration: c)
+            SessionPlace.show(s, in: app, at: url)
         }
         return true
     }
@@ -967,7 +1010,7 @@ final class IslandController: NSObject {
     func visit(_ s: LiveSession) {
         guard !goTo(s) else { return }
         if isOpen { model.lost = s.sessionId } else {
-            show(IslandPeek(icon: "questionmark.circle.fill", color: .orange, title: "No encuentro la ventana de \(s.label)", detail: "Puede estar en otra app o en segundo plano", button: "Ver sesiones") {
+            show(IslandPeek(icon: "questionmark.circle.fill", color: .orange, title: L("No encuentro la ventana de \(s.label)"), detail: L("Puede estar en otra app o en segundo plano"), button: L("Ver sesiones")) {
                 Router.shared.open(.agents)
             })
         }
@@ -992,10 +1035,6 @@ final class IslandController: NSObject {
             close()
             router.open(.space)
             router.triggerClean = true
-        case .ports:
-            model.page = .ports
-            update()
-            loadPorts()
         case .power:
             model.page = .power
             update()
@@ -1031,8 +1070,8 @@ final class IslandController: NSObject {
         update()
         guard !isOpen, !NSApp.isActive else { return }
         let bad = r.items.filter { $0.level > .ok }
-        show(IslandPeek(icon: "stethoscope", color: r.items.first?.level.color ?? .green, title: "Escaneo: " + r.title.prefix(1).lowercased() + r.title.dropFirst(),
-                        detail: (bad.isEmpty ? r.items : bad).prefix(2).map(\.title).joined(separator: ". "), button: "Ver") { [weak self] in _ = self?.openByVoice(.scan) }, seconds: 10)
+        show(IslandPeek(icon: "stethoscope", color: r.items.first?.level.color ?? .green, title: L("Escaneo: ") + r.title.prefix(1).lowercased() + r.title.dropFirst(),
+                        detail: (bad.isEmpty ? r.items : bad).prefix(2).map(\.title).joined(separator: ". "), button: L("Ver")) { [weak self] in _ = self?.openByVoice(.scan) }, seconds: 10)
     }
 
     func back() { reset(); update() }
@@ -1085,8 +1124,8 @@ final class IslandController: NSObject {
         guard let p = IslandProfile.automatic(was: wasPlugged, plugged: plugged, now: now, before: before) else { return }
         if p == .battery { d.set(now.rawValue, forKey: "islandBeforeBattery") }
         use(p)
-        show(IslandPeek(icon: p.icon, color: .green, title: "Perfil \(p.title)", detail: p == .battery ? "El cargador está desconectado" : "Cargador conectado",
-                        button: "Deshacer") { [weak self] in self?.use(now) })
+        show(IslandPeek(icon: p.icon, color: .green, title: L("Perfil \(p.title)"), detail: p == .battery ? L("El cargador está desconectado") : L("Cargador conectado"),
+                        button: L("Deshacer")) { [weak self] in self?.use(now) })
     }
 
     /// The first press asks, the second one closes it as the user would: the app can ask about unsaved work.
@@ -1121,7 +1160,7 @@ final class IslandController: NSObject {
     func stayAwake(_ seconds: Double?) {
         KeepAwake.shared.start(seconds: seconds)
         model.awakeUntil = KeepAwake.shared.until
-        if model.awakeUntil == nil, isOpen { model.powerError = "macOS no me dejó mantenerlo despierto."; return }
+        if model.awakeUntil == nil, isOpen { model.powerError = L("macOS no me dejó mantenerlo despierto."); return }
         back()
     }
 
@@ -1149,19 +1188,6 @@ final class IslandController: NSObject {
         }
     }
 
-    private func loadPorts() {
-        model.portsError = nil
-        let root = Paths.root
-        Task {
-            let data = await Task.detached { Store.run(root, ["explore", "ports"]) }.value
-            if let e = Store.errorMessage(data) { model.portsError = e }
-            else if let data, let p = try? JSONDecoder().decode(ExPorts.self, from: data) {
-                // what a developer opens in the browser: their own servers, not macOS services
-                model.ports = p.ports.filter { $0.project != nil || $0.container != nil || $0.session != nil }
-            } else { model.portsError = "No pude leer los puertos." }
-            update()
-        }
-    }
 }
 
 /// Keeps the Mac and its screen awake for an hour. Ends by itself, and with the app.
@@ -1172,12 +1198,12 @@ final class KeepAwake {
     private var id = IOPMAssertionID(0)
     private var end: Task<Void, Never>?
 
-    static let choices: [(title: String, seconds: Double?)] = [("30 min", 1800), ("1 hora", 3600), ("4 horas", 4 * 3600), ("Sin límite", nil)]
+    static let choices: [(title: String, seconds: Double?)] = [("30 min", 1800), (L("1 hora"), 3600), (L("4 horas"), 4 * 3600), (L("Sin límite"), nil)]
 
     /// nil: no end (`until` is then `distantFuture`).
     func start(seconds: Double?) {
         stop()
-        var props: [String: Any] = [kIOPMAssertionTypeKey: kIOPMAssertPreventUserIdleDisplaySleep, kIOPMAssertionNameKey: "Macman: despierto",
+        var props: [String: Any] = [kIOPMAssertionTypeKey: kIOPMAssertPreventUserIdleDisplaySleep, kIOPMAssertionNameKey: L("Macman: despierto"),
                                     kIOPMAssertionLevelKey: kIOPMAssertionLevelOn]
         if let seconds {
             props[kIOPMAssertionTimeoutKey] = seconds
@@ -1199,10 +1225,10 @@ final class KeepAwake {
 }
 
 func waitText(_ s: String?) -> String {
-    guard let s, !s.isEmpty else { return "Claude no puede seguir sin ti" }
-    if s.localizedCaseInsensitiveContains("permission") || s.localizedCaseInsensitiveContains("approve") { return "Pide permiso para continuar" }
-    if s.localizedCaseInsensitiveContains("input") { return "Te hizo una pregunta" }
-    return "Claude no puede seguir sin ti"
+    guard let s, !s.isEmpty else { return L("Claude no puede seguir sin ti") }
+    if s.localizedCaseInsensitiveContains("permission") || s.localizedCaseInsensitiveContains("approve") { return L("Pide permiso para continuar") }
+    if s.localizedCaseInsensitiveContains("input") { return L("Te hizo una pregunta") }
+    return L("Claude no puede seguir sin ti")
 }
 
 extension Color {
@@ -1212,9 +1238,9 @@ extension Color {
 
 /// What the button says while the Mac is kept awake.
 func awakeText(_ until: Date, now: Date = Date()) -> String {
-    until == .distantFuture ? "Despierto" : fmtSpan(max(0, Int(until.timeIntervalSince(now))))
+    until == .distantFuture ? L("Despierto") : fmtSpan(max(0, Int(until.timeIntervalSince(now))))
 }
 
 func fmtSpan(_ s: Int) -> String {
-    s < 60 ? "\(s) s" : (s < 3600 ? "\(s / 60) min" : (s < 86400 ? "\(s / 3600) h \(s % 3600 / 60) min" : (s < 172_800 ? "1 día" : "\(s / 86400) días")))
+    s < 60 ? "\(s) s" : (s < 3600 ? "\(s / 60) min" : (s < 86400 ? "\(s / 3600) h \(s % 3600 / 60) min" : (s < 172_800 ? L("1 día") : L("\(s / 86400) días"))))
 }

@@ -24,7 +24,7 @@ final class AccountsStore: ObservableObject {
     func addAccount(codex: Bool, _ rawName: String, onDone: @escaping () -> Void) {
         let name = rawName.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "-" }
         guard !name.isEmpty, name != "personal", !name.hasPrefix("codex") else {
-            message = "Usa un nombre corto sin espacios, por ejemplo: trabajo"
+            message = L("Usa un nombre corto sin espacios, por ejemplo: trabajo")
             return
         }
         let key = codex ? "codex-" + name : name
@@ -39,7 +39,7 @@ final class AccountsStore: ObservableObject {
         Task {
             guard let bin = await ChatStore.binary(isCodex ? "codex" : "claude") else {
                 inProgress = nil
-                message = isCodex ? "Falta Codex: instálalo con brew install codex." : "Falta Claude Code: instálalo desde claude.com/claude-code."
+                message = isCodex ? L("Falta Codex: instálalo con brew install codex.") : L("Falta Claude Code: instálalo desde claude.com/claude-code.")
                 return
             }
             startLogin(bin: bin, account: account, email: email, onDone: onDone)
@@ -81,9 +81,9 @@ final class AccountsStore: ObservableObject {
             self.inProgress = nil
             self.login = nil
             if p.terminationReason == .uncaughtSignal {
-                self.message = "Se canceló el inicio de sesión."
+                self.message = L("Se canceló el inicio de sesión.")
             } else if status == 0 {
-                self.message = "Sesión iniciada en \(isCodex ? "ChatGPT (Codex)" : account)."
+                self.message = L("Sesión iniciada en \(isCodex ? L("ChatGPT (Codex)") : account).")
                 onDone()
                 self.failures[account] = nil
             } else if AccountsStore.needsTerminal(run.transcript) || self.failures[account, default: 0] >= 1 {
@@ -92,7 +92,7 @@ final class AccountsStore: ObservableObject {
                 self.openInTerminal(bin: bin, args: args, account: account)
             } else {
                 self.failures[account, default: 0] += 1
-                self.message = "No se pudo iniciar sesión. Inténtalo de nuevo; si vuelve a fallar, lo abriré en Terminal."
+                self.message = L("No se pudo iniciar sesión. Inténtalo de nuevo; si vuelve a fallar, lo abriré en Terminal.")
             }
         }
         // The main queue keeps output and exit in order.
@@ -119,11 +119,11 @@ final class AccountsStore: ObservableObject {
         do {
             try p.run()
             login = p
-            message = "Completa el inicio de sesión en el navegador…"
+            message = L("Completa el inicio de sesión en el navegador…")
             DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [weak p] in if p?.isRunning == true { p?.terminate() } }
         } catch {
             inProgress = nil
-            message = "No pude iniciar el proceso de inicio de sesión."
+            message = L("No pude iniciar el proceso de inicio de sesión.")
         }
     }
 
@@ -150,9 +150,9 @@ final class AccountsStore: ObservableObject {
         p.standardError = FileHandle.nullDevice
         do {
             try p.run()
-            message = "Abrí Terminal para terminar el inicio de sesión."
+            message = L("Abrí Terminal para terminar el inicio de sesión.")
         } catch {
-            message = "No pude abrir Terminal."
+            message = L("No pude abrir Terminal.")
         }
     }
 }

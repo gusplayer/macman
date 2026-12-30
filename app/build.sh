@@ -20,6 +20,15 @@ for a in "$@"; do case "$a" in --dev) DEV=1;; --no-install) INSTALL=0;; esac; do
 rm -rf "$BUNDLE"
 mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
 
+# Spanish and English, in both apps. The Spanish table repeats each key: without it, macOS would look
+# for a missing text in the development region, English.
+languages() { # a bundle's Resources
+  cp -R "$APP_DIR/Resources/"*.lproj "$1/"
+  /usr/bin/python3 -I "$ROOT/tools/l10n.py" spanish > "$1/es.lproj/Localizable.strings"
+  plutil -lint -s "$1"/*.lproj/*.strings
+}
+languages "$BUNDLE/Contents/Resources"
+
 if [ $DEV = 0 ]; then
   echo "→ motor y Python dentro de la app"
   [ -x "$ROOT/vendor/python/bin/python3" ] && [ -x "$ROOT/vendor/python-x86_64/bin/python3" ] || "$ROOT/tools/fetch-python.sh"
@@ -76,10 +85,14 @@ for p in $PIDS; do wait $p; done   # set -e: any failure stops the build
 lipo -create -output "$BUNDLE/Contents/MacOS/MacCare" "$BUILD/MacCare-arm64" "$BUILD/MacCare-x86_64"
 strip -x "$BUNDLE/Contents/MacOS/MacCare"   # 8.8 → ~3 MB
 
+# Reads what is playing for the island; loaded by the system's perl, never by the app
+"$APP_DIR/Media/build.sh" "$BUNDLE/Contents/Frameworks/libMacmanMedia.dylib"
+
 # Dictation helper: its own app, the only one that gets the Microphone and Accessibility permissions
 # Macman runs a copy of it from its state folder, never from here (see HelperInstall.swift)
 HELPER="$BUNDLE/Contents/Helpers/Macman Dictado.app"
 mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources"
+languages "$HELPER/Contents/Resources"
 lipo -create -output "$HELPER/Contents/MacOS/MacCareDictation" "$BUILD/MacCareDictation-arm64" "$BUILD/MacCareDictation-x86_64"
 strip -x "$HELPER/Contents/MacOS/MacCareDictation"
 cat > "$HELPER/Contents/Info.plist" <<PLIST
@@ -87,6 +100,8 @@ cat > "$HELPER/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>es</string></array>
 	<key>CFBundleName</key><string>Macman Dictado</string>
 	<key>CFBundleDisplayName</key><string>Macman Dictado</string>
 	<key>CFBundleIdentifier</key><string>io.github.gusplayer.mac-care.dictation</string>
@@ -121,6 +136,8 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>es</string></array>
 	<key>CFBundleName</key><string>Macman</string>
 	<key>CFBundleDisplayName</key><string>Macman</string>
 	<key>CFBundleIdentifier</key><string>io.github.gusplayer.mac-care</string>
@@ -137,7 +154,7 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSAppleEventsUsageDescription</key><string>Para apagar o reiniciar el Mac cuando lo pides en la isla.</string>
+	<key>NSAppleEventsUsageDescription</key><string>Para ver en la isla el video de YouTube que tienes abierto en el navegador, para llevarte a la pestaña de tu sesión en la terminal, y para apagar o reiniciar el Mac cuando lo pides.</string>
 ${DEV_ROOT_KEY}
 </dict>
 </plist>
@@ -174,8 +191,9 @@ sign --preserve-metadata=entitlements "$SP/XPCServices/Downloader.xpc"
 sign "$SP/Autoupdate"
 sign "$SP/Updater.app"
 sign "$BUNDLE/Contents/Frameworks/Sparkle.framework"
+sign "$BUNDLE/Contents/Frameworks/libMacmanMedia.dylib"
 sign --entitlements "$APP_DIR/dictation.entitlements" "$HELPER"
-sign "$BUNDLE"
+sign --entitlements "$APP_DIR/app.entitlements" "$BUNDLE"
 
 if [ $INSTALL = 1 ]; then
   mkdir -p "$HOME/Applications"

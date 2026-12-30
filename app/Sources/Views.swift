@@ -26,7 +26,7 @@ struct StatusMark: View {
         Image(systemName: level == .ok ? "circle.fill" : level.symbol)
             .font(.system(size: level == .ok ? 8 : 11, weight: .semibold))
             .foregroundStyle(level.color)
-            .accessibilityLabel("Estado: " + ["bien", "exigido", "en riesgo"][level.rawValue])
+            .accessibilityLabel(L("Estado: ") + [L("bien"), L("exigido"), L("en riesgo")][level.rawValue])
     }
 }
 
@@ -83,7 +83,7 @@ func cpuLoad(_ h: Health) -> Double { h.load / Double(max(h.cpu.cores, 1)) }
 func cpuLevel(_ h: Health) -> Level { h.cpuLevel }
 func cpuState(_ h: Health) -> String {
     let r = cpuLoad(h)
-    return r > 1.3 ? "saturado" : (r > 0.7 ? "ocupado" : "tranquilo")
+    return r > 1.3 ? L("saturado") : (r > 0.7 ? L("ocupado") : L("tranquilo"))
 }
 /// "Velocidad": memory and processor together, so the tile never says "Bien" while the banner says
 /// the processor is saturated.
@@ -150,8 +150,8 @@ struct BulletStyle: LabelStyle {
 struct HistoryCard: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        Card(title: "Memoria disponible, últimas 3 horas",
-             subtitle: "Si baja mucho, el Mac empieza a ir lento.") {
+        Card(title: L("Memoria disponible, últimas 3 horas"),
+             subtitle: L("Si baja mucho, el Mac empieza a ir lento.")) {
             if let pts = store.full?.history, pts.count > 1 {
                 Chart(pts) { p in
                     AreaMark(x: .value("Hora", p.date), y: .value("Libre", p.avail))
@@ -180,7 +180,7 @@ struct HistoryCard: View {
 struct TopAppsCard: View {
     @EnvironmentObject var store: Store
     var body: some View {
-        Card(title: "Lo que más memoria usa", subtitle: "Cerrar lo que no uses libera memoria al instante.") {
+        Card(title: L("Lo que más memoria usa"), subtitle: L("Cerrar lo que no uses libera memoria al instante.")) {
             let top = Array(store.apps.prefix(5))
             let maxMB = Double(top.first?.memory_mb ?? 1)
             ForEach(top) { a in
@@ -251,9 +251,9 @@ struct AppIcon: View {
 
 func friendlyApp(_ name: String) -> String {
     switch name {
-    case "VM (Docker / Claude Desktop)": return "Docker (máquina virtual)"
+    case "VM (Docker / Claude Desktop)": return L("Docker (máquina virtual)")
     case "Claude Code (sesiones)": return "Claude Code"
-    case "Node / Bun": return "Node.js (servidores y herramientas)"
+    case "Node / Bun": return L("Node.js (servidores y herramientas)")
     case "Ruby / Rails": return "Ruby on Rails"
     default: return name
     }
@@ -264,13 +264,13 @@ struct AgentsSummaryCard: View {
     var body: some View {
         let mem = agents.sessions.reduce(0) { $0 + $1.totalMemMB }
         let idle = agents.sessions.filter(\.isIdle).count
-        Card(title: "Sesiones de IA") {
+        Card(title: L("Sesiones de IA")) {
             HStack(spacing: 28) {
-                Stat(value: "\(agents.sessions.count)", label: "abiertas")
-                Stat(value: "\(agents.sessions.filter(\.isWorking).count)", label: "trabajando")
-                Stat(value: "\(idle)", label: "inactivas", color: idle > 0 ? .orange : .primary)
-                Stat(value: fmtMem(mem), label: "de memoria")
-                Stat(value: fmtUSD(agents.claude["5h"]?.usd ?? 0), label: "últimas 5 h*")
+                Stat(value: "\(agents.sessions.count)", label: L("abiertas"))
+                Stat(value: "\(agents.sessions.filter(\.isWorking).count)", label: L("trabajando"))
+                Stat(value: "\(idle)", label: L("inactivas"), color: idle > 0 ? .orange : .primary)
+                Stat(value: fmtMem(mem), label: L("de memoria"))
+                Stat(value: fmtUSD(agents.claude["5h"]?.usd ?? 0), label: L("últimas 5 h*"))
             }
             if idle > 0 {
                 Text("Cerrar las sesiones inactivas libera memoria sin perder nada: se pueden retomar después.")
@@ -344,7 +344,7 @@ struct AccountCard: View {
                 }
                 Text("Hasta que inicies sesión no se puede usar en el chat ni ver sus límites.").font(.caption).foregroundStyle(.secondary)
             } else if let w = info?.windows {
-                ForEach([("five_hour", "5 horas"), ("seven_day", "Semana")], id: \.0) { k, label in
+                ForEach([("five_hour", L("5 horas")), ("seven_day", L("Semana"))], id: \.0) { k, label in
                     if let win = w[k] { LimitBar(label: label, window: win) }
                 }
             } else if id.isCodex {
@@ -355,7 +355,7 @@ struct AccountCard: View {
                 HStack(spacing: 18) {
                     Stat(value: fmtUSD(spend["5h"]?.usd ?? 0), label: "5 h*")
                     Stat(value: fmtUSD(spend["24h"]?.usd ?? 0), label: "24 h*")
-                    Stat(value: fmtUSD(spend["7d"]?.usd ?? 0), label: "7 días*")
+                    Stat(value: fmtUSD(spend["7d"]?.usd ?? 0), label: L("7 días*"))
                 }
             }
         }
@@ -438,7 +438,7 @@ struct SpendView: View {
                 }
 
                 let total7 = f.spend_by_day.reduce(0) { $0 + $1.usd }
-                Card(title: "Gasto por día", subtitle: "Últimos 7 días: \(fmtUSD(total7)) · promedio \(fmtUSD(total7 / Double(max(f.spend_by_day.count, 1)))) por día") {
+                Card(title: L("Gasto por día"), subtitle: L("Últimos 7 días: \(fmtUSD(total7)) · promedio \(fmtUSD(total7 / Double(max(f.spend_by_day.count, 1)))) por día")) {
                     Chart(f.spend_day_account) { d in
                         BarMark(x: .value("Día", shortDay(d.day)), y: .value("USD", d.usd))
                             .foregroundStyle(by: .value("Cuenta", store.identity(d.account).name))
@@ -449,7 +449,7 @@ struct SpendView: View {
                     .frame(height: 210)
                 }
 
-                Card(title: "Gasto por proyecto (7 días)") {
+                Card(title: L("Gasto por proyecto (7 días)")) {
                     let rows = showAllProjects ? f.spend_by_project : Array(f.spend_by_project.prefix(6))
                     let maxUSD = f.spend_by_project.first?.usd ?? 1
                     ForEach(rows) { p in
@@ -489,14 +489,14 @@ struct SpendView: View {
     private func shortDay(_ d: String) -> String {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
         guard let date = f.date(from: d) else { return d }
-        let o = DateFormatter(); o.locale = Locale(identifier: "es"); o.dateFormat = "EEE d"
+        let o = DateFormatter(); o.locale = L10n.locale; o.dateFormat = "EEE d"
         return o.string(from: date)
     }
 }
 
 func relative(_ ts: Double) -> String {
     let f = RelativeDateTimeFormatter()
-    f.locale = Locale(identifier: "es")
+    f.locale = L10n.locale
     f.unitsStyle = .full
     return f.localizedString(for: Date(timeIntervalSince1970: ts), relativeTo: Date())
 }
@@ -532,9 +532,9 @@ struct MenuBarView: View {
                     .help(a.message)
                 }
                 Divider()
-                row("Memoria", h.memoryUsedText, h.memoryFraction, memoryLevel(h))
-                row("Procesador", h.cpu.used_pct.map { "\(Int($0.rounded()))%" } ?? cpuState(h).capitalized, h.cpu.used_pct.map { $0 / 100 } ?? cpuLoad(h), cpuLevel(h))
-                row("Disco", "\(fmtDisk(h.disk_gb.free)) libres", 1 - h.disk_gb.free / max(h.disk_gb.total, 1), h.diskLevel)
+                row(L("Memoria"), h.memoryUsedText, h.memoryFraction, memoryLevel(h))
+                row(L("Procesador"), h.cpu.used_pct.map { "\(Int($0.rounded()))%" } ?? cpuState(h).capitalized, h.cpu.used_pct.map { $0 / 100 } ?? cpuLoad(h), cpuLevel(h))
+                row(L("Disco"), L("\(fmtDisk(h.disk_gb.free)) libres"), 1 - h.disk_gb.free / max(h.disk_gb.total, 1), h.diskLevel)
                 if let a = store.full?.agents {
                     Divider()
                     HStack {
@@ -550,7 +550,7 @@ struct MenuBarView: View {
                                 let five = w["five_hour"]?.usedNow ?? 0, week = w["seven_day"]?.usedNow ?? 0
                                 HStack {
                                     Text(store.identity(k).name).font(.caption)
-                                    if accs.count > 1, a.limits?.best?.key == k { Chip(text: "más margen", color: .green) }
+                                    if accs.count > 1, a.limits?.best?.key == k { Chip(text: L("más margen"), color: .green) }
                                     Spacer()
                                     Text("5 h \(five)% · semana \(week)%").font(.caption).monospacedDigit()
                                         .foregroundStyle(max(five, week) >= 90 ? .red : (max(five, week) >= 70 ? .orange : .secondary))

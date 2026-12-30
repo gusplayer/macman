@@ -225,5 +225,16 @@ class Sizes(unittest.TestCase):
         self.assertEqual(set(explore.agents.load_json(explore.DB_ACTIVITY, {})), {"a"})   # b no longer exists
 
 
+class Cores(unittest.TestCase):
+    def test_kinds_of_core_by_name(self):
+        import machine
+        m4 = {"hw.physicalcpu": "12", "hw.nperflevels": "2", "hw.perflevel0.name": "Performance", "hw.perflevel0.physicalcpu": "8",
+              "hw.perflevel1.name": "Efficiency", "hw.perflevel1.physicalcpu": "4"}
+        read = lambda values: lambda name: values.get(name, "")
+        self.assertEqual(machine.cores(read(m4)), {"total": 12, "performance": 8, "efficiency": 4})
+        self.assertEqual(machine.cores(read({"hw.ncpu": "8"})), {"total": 8, "performance": None, "efficiency": None})
+        self.assertIsNone(machine.cores(read({})))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,7 @@ Details are in [docs/architecture.md](docs/architecture.md).
 ```bash
 tests/run.sh          # engine tests, always
 tests/app/run.sh      # Swift tests, when app/ changes
+tests/app/smoke.sh    # opens the app built with app/build.sh --no-install, in isolation
 app/build.sh --dev    # build and install the app, using the engine in this folder
 bash -n bin/*.sh      # quick syntax check
 ```

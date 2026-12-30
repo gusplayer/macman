@@ -19,10 +19,48 @@ fi
 export MC_PYTHON
 export PYTHONDONTWRITEBYTECODE=1   # never write __pycache__ (inside the app it would break the signature)
 
+source "$BIN/lang.sh"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 usage() {
-  cat <<EOF
+  if [ "$MC_LANG" = en ]; then cat <<EOF
+mac-care — take care of the Mac with AI
+
+  mac-care                      opens Claude with /mac-care (analyzes, cleans, asks)
+  mac-care "text"               the same, with a request: mac-care "why is it slow?"
+  mac-care top [seconds]        live monitor: memory, swap, disk, CPU, apps and AI agents
+  mac-care agents [--json]      live Claude Code sessions: RAM/CPU (+ what they launched), tokens,
+                                cost, context, account; processes left by closed sessions
+  mac-care usage [--days N]     AI spend by day, account, project and model (Claude + Codex)
+  mac-care limits [--refresh]   the plan's real limits per account (5 h and week, % used, reset)
+  mac-care docker               containers, images and volumes: size, age, project, orphans
+  mac-care dbs                  local databases (Postgres, Redis, Docker): size, last write, test ones
+  mac-care projects             repos in your code folders: activity, regenerable weight, servers, sessions, AI spend
+  mac-care ports                open ports → process → project → AI session, and whether the network sees them
+  mac-care worktrees            git working copies (agents create them): size, use, merged branch
+  mac-care space [--refresh]    what takes up the disk by category and how to free each one
+  mac-care mac                  this Mac's specs and state
+  mac-care security [--all]     security audit: system, startup, network, secrets, AI agents
+  mac-care checkup [--json]     scan: what to improve on this Mac, by urgency (only looks, ~10 s)
+  mac-care care [--no-clean]    Smart Care now: safe cleanup + full report (by itself, every 7 days)
+  mac-care report               the last Smart Care report
+  mac-care quarantine [restore <batch>|purge [<batch>]]   what was moved instead of deleted (7 days)
+  mac-care advise               recommendations to optimize (current state + history)
+  mac-care mcp                  MCP server (stdio) so any agent can ask the watchman
+  mac-care mcp-install          registers it in Claude Code, for every account (~/.claude, ~/.claude-*)
+  mac-care scan [health|disk]   read-only report
+  mac-care clean [--dry-run] <caches|xcode|pkg|builds|deps|installers|all-safe>
+  mac-care uninstall "App" [--yes]
+  mac-care watch                runs the slow checks once (disk, CPU)
+  mac-care watch-install        installs/reloads the live watchman (launchd, always on)
+  mac-care watch-remove         removes the watchman
+  mac-care uninstall-self       removes everything Macman installed (watchman, MCP, skill, data, logs)
+  mac-care resume               resumes what the memory guard paused
+  mac-care guard [candidates]   the guard's state (or what it could pause now)
+  mac-care log                  last lines of the log (alerts, cleanups)
+  mac-care metrics [n]          last samples of memory/swap/disk (one per minute)
+EOF
+  else cat <<EOF
 mac-care — cuidado del Mac con IA (reemplazo de CleanMyMac)
 
   mac-care                      abre Claude con /mac-care (analiza, limpia, pregunta)
@@ -59,6 +97,7 @@ mac-care — cuidado del Mac con IA (reemplazo de CleanMyMac)
   mac-care log                  últimas líneas del registro (alertas, limpiezas)
   mac-care metrics [n]          últimas muestras de memoria/swap/disco (una por minuto)
 EOF
+  fi
 }
 
 case "$1" in
@@ -82,7 +121,7 @@ case "$1" in
       [ -d "$cfg/projects" ] || continue
       CLAUDE_CONFIG_DIR="$cfg" claude mcp remove mac-care -s user >/dev/null 2>&1
       CLAUDE_CONFIG_DIR="$cfg" claude mcp add mac-care -s user -- "$MC_PYTHON" -I "$BIN/mcp_server.py" >/dev/null \
-        && echo "MCP mac-care registrado en $cfg"
+        && echo "$(T "MCP mac-care registrado en" "MCP mac-care registered in") $cfg"
     done;;
   scan) shift; exec "$BIN/scan.sh" "$@";;
   clean) shift; exec "$BIN/clean.sh" "$@";;
@@ -95,10 +134,10 @@ case "$1" in
 sys.stdout.write(t.replace("__ROOT__", html.escape(sys.argv[2])).replace("__HOME__", html.escape(sys.argv[3])))' \
       "$ROOT/launchd/$LABEL.plist" "$ROOT" "$HOME" > "$PLIST"
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
-    launchctl bootstrap "gui/$(id -u)" "$PLIST" && echo "vigilante instalado ($PLIST)";;
+    launchctl bootstrap "gui/$(id -u)" "$PLIST" && echo "$(T "vigilante instalado" "watchman installed") ($PLIST)";;
   uninstall-self)
     # everything Macman added outside its own folder; the app then moves itself to the Trash
-    [ "$2" = "--yes" ] || { echo "Quita el vigilante, el registro MCP, la skill, los datos, la cuarentena y los logs de Macman."; echo "Confirma con: mac-care uninstall-self --yes"; exit 0; }
+    [ "$2" = "--yes" ] || { T "Quita el vigilante, el registro MCP, la skill, los datos, la cuarentena y los logs de Macman." "Removes the watchman, the MCP registration, the skill, the data, the quarantine and the logs of Macman."; echo; echo "$(T "Confirma con" "Confirm with"): mac-care uninstall-self --yes"; exit 0; }
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST"
     # nobody will be left to undo a pause: do it before deleting its record
     "$MC_PYTHON" -I "$BIN/guard.py" resume >/dev/null 2>&1
@@ -110,16 +149,16 @@ sys.stdout.write(t.replace("__ROOT__", html.escape(sys.argv[2])).replace("__HOME
     [ -L "$HOME/.local/bin/mac-care" ] && rm -f "$HOME/.local/bin/mac-care"
     rm -rf "$HOME/Library/Application Support/mac-care"
     rm -f "$HOME/Library/Logs/mac-care.log" "$HOME/Library/Logs/mac-care.err" "$HOME/Library/Logs/mac-care.out"
-    echo "Macman quitado. Falta borrar la app (arrástrala a la Papelera) o la carpeta del código.";;
+    T "Macman quitado. Falta borrar la app (arrástrala a la Papelera) o la carpeta del código." "Macman removed. What is left is deleting the app (drag it to the Trash) or the code folder."; echo;;
   watch-remove)
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST"
     "$MC_PYTHON" -I "$BIN/guard.py" resume >/dev/null 2>&1   # nobody will be left to undo a pause
-    echo "vigilante quitado";;
+    T "vigilante quitado" "watchman removed"; echo;;
   resume) exec "$MC_PYTHON" -I "$BIN/guard.py" resume;;
   guard) shift; exec "$MC_PYTHON" -I "$BIN/guard.py" "${@:-status}";;
   log) tail -n "${2:-40}" "$HOME/Library/Logs/mac-care.log";;
   metrics) f=$(ls -t "$HOME/Library/Application Support/mac-care/metrics/"*.csv 2>/dev/null | head -1); [ -n "$f" ] && column -s, -t < "$f" | tail -n "${2:-30}";;
   -h|--help|help) usage;;
-  -*) echo "Opción desconocida: $1"; usage; exit 2;;
+  -*) echo "$(T "Opción desconocida" "Unknown option"): $1"; usage; exit 2;;
   *) exec claude "/mac-care $*";;
 esac

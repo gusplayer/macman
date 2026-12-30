@@ -7,12 +7,12 @@ enum IslandProfile: String, CaseIterable, Identifiable {
     case normal, coding, meeting, battery
     var id: String { rawValue }
     private var index: Int { Self.allCases.firstIndex(of: self)! }
-    var title: String { ["Normal", "Programar", "Reunión", "Batería"][index] }
+    var title: String { [L("Normal"), L("Programar"), L("Reunión"), L("Batería")][index] }
     var icon: String { ["circle.grid.2x2", "chevron.left.forwardslash.chevron.right", "person.2.fill", "battery.50percent"][index] }
     var help: String {
-        ["El de todos los días.", "Sesiones de IA, procesador y servidores a mano.",
-         "Lo mínimo y en silencio: solo se abre con un clic y no avisa de nada que no sea crítico.",
-         "La carga y qué la está gastando."][index]
+        [L("El de todos los días."), L("Sesiones de IA, procesador y servidores a mano."),
+         L("Lo mínimo y en silencio: solo se abre con un clic y no avisa de nada que no sea crítico."),
+         L("La carga y qué la está gastando.")][index]
     }
 
     /// What it comes with.
@@ -24,16 +24,16 @@ enum IslandProfile: String, CaseIterable, Identifiable {
         case .coding:
             p.left = [.sessions, .cpu]; p.right = [.memory, .network]
             p.widgets = [.cpu, .memory, .account, .topApp]
-            p.tools = [.ask, .dictate, .ports, .closeIdle, .awake]
+            p.tools = [.ask, .dictate, .scan, .closeIdle, .awake]
         case .meeting:
-            p.left = []; p.right = [.battery]; p.style = .icon; p.hover = false
+            p.left = []; p.right = [.battery]; p.style = .icon; p.hover = false; p.media = false
             p.widgets = [.battery, .network, .memory, .cpu]
             p.tools = [.awake, .ask, .power]
             p.eventWaiting = false; p.eventFinished = false; p.eventAlerts = false
         case .battery:
             p.left = [.battery]; p.right = [.cpu]
             p.widgets = [.battery, .topApp, .cpu, .memory]
-            p.tools = [.closeIdle, .ports, .awake, .power]
+            p.tools = [.closeIdle, .awake, .power]
         }
         return p
     }
@@ -73,11 +73,11 @@ struct ProfilesPage: View {
     let model: IslandModel
     let controller: IslandController
     var body: some View {
-        PageHeader("Perfil de la isla", controller, more: "Personalizar", .settings)
+        PageHeader(L("Perfil de la isla"), controller, more: L("Personalizar"), .settings)
         HStack(spacing: 8) {
             ForEach(IslandProfile.allCases) { p in
                 let on = model.prefs.profile == p
-                IslandTile(icon: p.icon, title: p.title, help: p.title + ". " + p.help + (on ? " Activo." : ""), tint: on ? .black : .white,
+                IslandTile(icon: p.icon, title: p.title, help: p.title + ". " + p.help + (on ? L(" Activo.") : ""), tint: on ? .black : .white,
                            background: on ? .white.opacity(0.9) : nil) { controller.use(p) }
             }
         }

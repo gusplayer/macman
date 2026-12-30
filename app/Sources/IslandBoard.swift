@@ -35,7 +35,7 @@ struct ChipBoard<T: Hashable & Identifiable & RawRepresentable>: View where T.Ra
 
     var body: some View {
         ForEach(Array(names.enumerated()), id: \.offset) { i, name in zone(name, zones[i], i) }
-        zone("Sin mostrar", all.filter { t in !zones.contains { $0.contains(t) } }, nil)
+        zone(L("Sin mostrar"), all.filter { t in !zones.contains { $0.contains(t) } }, nil)
     }
 
     private func zone(_ name: String, _ items: [T], _ i: Int?) -> some View {

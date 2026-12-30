@@ -127,7 +127,7 @@ final class SessionWatch: ObservableObject {
             for f in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where f.hasSuffix(".json") {
                 guard let d = FileManager.default.contents(atPath: dir + "/" + f),
                       var s = try? JSONDecoder().decode(LiveSession.self, from: d),
-                      s.entrypoint == nil || s.entrypoint == "cli",      // sdk-cli: a script, nobody answers it
+                      s.entrypoint == nil || s.entrypoint == "cli" || s.isPanel,      // sdk-cli: a script, nobody answers it
                       kill(pid_t(s.pid), 0) == 0 else { continue }
                 s.account = account
                 now.append(s)
@@ -164,14 +164,13 @@ final class FolderWatch {
 }
 
 /// The app (Warp, Terminal, VS Code…) a session runs in: walk up its parents. Needs no permission.
-/// Only Warp can be asked for the exact tab (terminalTab); with the others the app comes to the front.
+/// The exact tab or window in it: terminalTab for Warp, SessionPlace for the others.
 func hostApp(of pid: Int) -> NSRunningApplication? {
     var p = pid_t(pid)
     for _ in 0..<12 where p > 1 {
         if let a = NSRunningApplication(processIdentifier: p), a.activationPolicy == .regular { return a }
-        var i = proc_bsdinfo()
-        guard proc_pidinfo(p, PROC_PIDTBSDINFO, 0, &i, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { return nil }
-        p = pid_t(i.pbi_ppid)
+        guard let up = parentPid(p) else { return nil }
+        p = up
     }
     return nil
 }

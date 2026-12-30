@@ -3,7 +3,7 @@ import SwiftUI
 // "Mi Mac": what this computer is and how it is doing (bin/machine.py via snapshot.py machine).
 
 struct MachineInfo: Decodable {
-    struct Cores: Decodable { let total: Int; let performance: Int; let efficiency: Int }
+    struct Cores: Decodable { let total: Int; let performance: Int?; let efficiency: Int? }
     struct Display: Decodable { let name: String?; let resolution: String?; let builtin: Bool? }
     struct Disk: Decodable { let total_gb: Int; let free_gb: Int }
     struct Battery: Decodable { let cycles: Int?; let health: String?; let max_capacity: String?; let charge_pct: Int?; let charging: Bool?; let plugged: Bool? }
@@ -24,48 +24,52 @@ struct MyMacView: View {
             if let m = info {
                 hero(m)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
-                    Card(title: "Rendimiento") {
+                    Card(title: L("Rendimiento")) {
                         spec("Chip", m.chip ?? "?")
-                        if let c = m.cores { spec("Procesador", "\(c.total) núcleos (\(c.performance) de rendimiento + \(c.efficiency) de eficiencia)") }
-                        if let g = m.gpu_cores { spec("Gráficos", "\(g) núcleos") }
-                        spec("Memoria", "\(m.memory_gb) GB", note: memoryNote(m))
-                        spec("Temperatura", m.thermal == "normal" ? "Normal, sin limitar la velocidad" : "Caliente: el Mac está bajando la velocidad",
+                        if let c = m.cores {
+                            if let p = c.performance, let e = c.efficiency {
+                                spec(L("Procesador"), L("\(c.total) núcleos (\(p) de rendimiento + \(e) de eficiencia)"))
+                            } else { spec(L("Procesador"), L("\(c.total) núcleos")) }
+                        }
+                        if let g = m.gpu_cores { spec(L("Gráficos"), L("\(g) núcleos")) }
+                        spec(L("Memoria"), "\(m.memory_gb) GB", note: memoryNote(m))
+                        spec(L("Temperatura"), m.thermal == "normal" ? L("Normal, sin limitar la velocidad") : L("Caliente: el Mac está bajando la velocidad"),
                              color: m.thermal == "normal" ? nil : .orange)
                     }
-                    Card(title: "Almacenamiento") {
+                    Card(title: L("Almacenamiento")) {
                         let used = m.disk.total_gb - m.disk.free_gb
-                        spec("Disco", "\(m.disk.total_gb) GB (SSD)")
-                        spec("Libre", "\(m.disk.free_gb) GB", color: m.disk.free_gb < 30 ? .orange : nil)
+                        spec(L("Disco"), L("\(m.disk.total_gb) GB (SSD)"))
+                        spec(L("Libre"), "\(m.disk.free_gb) GB", color: m.disk.free_gb < 30 ? .orange : nil)
                         ProgressView(value: Double(used) / Double(max(m.disk.total_gb, 1))).tint(Color.accentColor)
                         Button("Ver qué ocupa el disco") { Router.shared.open(.space) }.buttonStyle(.link)
                     }
                     if let b = m.battery {
-                        Card(title: "Batería") {
-                            spec("Estado", b.health == "Good" ? "Buena" : (b.health ?? "?"), color: b.health == "Good" ? nil : .orange)
-                            spec("Capacidad máxima", b.max_capacity ?? "?", note: "Comparada con cuando era nueva")
-                            spec("Ciclos de carga", "\(b.cycles ?? 0)", note: "Las baterías de Mac suelen estar diseñadas para unos 1.000 ciclos")
-                            spec("Carga", "\(b.charge_pct ?? 0)%" + (b.charging == true ? " · cargando" : (b.plugged == true ? " · conectado" : "")))
+                        Card(title: L("Batería")) {
+                            spec(L("Estado"), b.health == "Good" ? L("Buena") : (b.health ?? "?"), color: b.health == "Good" ? nil : .orange)
+                            spec(L("Capacidad máxima"), b.max_capacity ?? "?", note: L("Comparada con cuando era nueva"))
+                            spec(L("Ciclos de carga"), "\(b.cycles ?? 0)", note: L("Las baterías de Mac suelen estar diseñadas para unos 1.000 ciclos"))
+                            spec(L("Carga"), "\(b.charge_pct ?? 0)%" + (b.charging == true ? L(" · cargando") : (b.plugged == true ? L(" · conectado") : "")))
                         }
                     }
-                    Card(title: "Sistema") {
+                    Card(title: L("Sistema")) {
                         spec("macOS", m.macos ?? "?")
-                        spec("Encendido desde", Date(timeIntervalSince1970: m.boot_time).formatted(.relative(presentation: .named)),
+                        spec(L("Encendido desde"), Date(timeIntervalSince1970: m.boot_time).formatted(.relative(presentation: .named)),
                              note: uptimeNote(m))
-                        spec("Apps instaladas", "\(m.apps ?? 0)")
+                        spec(L("Apps instaladas"), "\(m.apps ?? 0)")
                         ForEach(Array((m.displays ?? []).enumerated()), id: \.offset) { _, d in
-                            spec(d.builtin == true ? "Pantalla integrada" : "Monitor \(d.name ?? "")", d.resolution ?? "?")
+                            spec(d.builtin == true ? L("Pantalla integrada") : L("Monitor \(d.name ?? "")"), d.resolution ?? "?")
                         }
                     }
-                    Card(title: "Protecciones de macOS") {
-                        check("Disco cifrado (FileVault)", m.protections.filevault)
-                        check("Solo apps verificadas (Gatekeeper)", m.protections.gatekeeper)
-                        check("Protección del sistema (SIP)", m.protections.sip)
+                    Card(title: L("Protecciones de macOS")) {
+                        check(L("Disco cifrado (FileVault)"), m.protections.filevault)
+                        check(L("Solo apps verificadas (Gatekeeper)"), m.protections.gatekeeper)
+                        check(L("Protección del sistema (SIP)"), m.protections.sip)
                         check("Firewall", m.protections.firewall)
                         Button("Revisión de seguridad completa") { Router.shared.open(.protection) }.buttonStyle(.link)
                     }
                 }
             } else if let error { LoadFailed(message: error) { Task { await load() } } } else {
-                LoadingSkeleton(title: "Leyendo las características de tu Mac", layout: .overview)
+                LoadingSkeleton(title: L("Leyendo las características de tu Mac"), layout: .overview)
             }
         }
         .task { if info == nil { await load() } }
@@ -84,7 +88,7 @@ struct MyMacView: View {
             Image(systemName: m.model?.contains("MacBook") == true ? "laptopcomputer" : "desktopcomputer")
                 .font(.system(size: 54, weight: .light)).foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 4) {
-                Text(m.name ?? m.model ?? "Mi Mac").font(.title.weight(.semibold))
+                Text(m.name ?? m.model ?? L("Mi Mac")).font(.title.weight(.semibold))
                 Text([m.model, m.chip, "\(m.memory_gb) GB", m.macos].compactMap { $0 }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
             }
@@ -114,13 +118,13 @@ struct MyMacView: View {
     private func memoryNote(_ m: MachineInfo) -> String? {
         guard let h = store.health else { return nil }
         if h.memory.pressure != "normal" || (h.swap_mb?.used ?? 0) > 4096 {
-            return "Con lo que tienes abierto se queda corta: cierra sesiones o pestañas, o considera más memoria en tu próximo Mac."
+            return L("Con lo que tienes abierto se queda corta: cierra sesiones o pestañas, o considera más memoria en tu próximo Mac.")
         }
-        return "Suficiente para lo que tienes abierto ahora."
+        return L("Suficiente para lo que tienes abierto ahora.")
     }
 
     private func uptimeNote(_ m: MachineInfo) -> String? {
         let days = (Date().timeIntervalSince1970 - m.boot_time) / 86400
-        return days > 3 ? "Hace más de \(Int(days)) días: reiniciar libera memoria." : nil
+        return days > 3 ? L("Hace más de \(Int(days)) días: reiniciar libera memoria.") : nil
     }
 }

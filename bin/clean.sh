@@ -6,18 +6,19 @@ H="$HOME"
 cd "$H" || exit 1   # npm/yarn/brew read config from the current folder: never a project's
 DRY=0
 [ "$1" = "--dry-run" ] && { DRY=1; shift; }
-[ $# -gt 0 ] || { echo "uso: clean.sh [--dry-run] caches|xcode|pkg|builds|deps|installers|all-safe"; exit 1; }
+[ $# -gt 0 ] || { echo "$(T uso usage): clean.sh [--dry-run] caches|xcode|pkg|builds|deps|installers|all-safe"; exit 1; }
 
 del() { # paths...
-  if [ $DRY = 1 ]; then local p; for p in "$@"; do [ -e "$p" ] && rm_allowed "$p" && ! is_excluded "$p" && echo "  borraría $(human "$(size_kb "$p")")  $p"; done
+  if [ $DRY = 1 ]; then local p; for p in "$@"; do [ -e "$p" ] && rm_allowed "$p" && ! is_excluded "$p" && echo "  $WOULD_DELETE $(human "$(size_kb "$p")")  $p"; done
   else safe_rm "$@"; fi
 }
 # Things a person might miss (installers, project dependencies) go to the quarantine for 7 days.
+WOULD_DELETE=$(T "borraría" "would delete"); WOULD_RUN=$(T "ejecutaría" "would run")
 BATCH="$(date +%Y%m%d-%H%M%S)"
 keep() { # paths...
-  if [ $DRY = 1 ]; then local p; for p in "$@"; do [ -e "$p" ] && ! is_excluded "$p" && echo "  borraría $(human "$(size_kb "$p")")  $p"; done; else quarantine_mv "$BATCH" "$@"; fi
+  if [ $DRY = 1 ]; then local p; for p in "$@"; do [ -e "$p" ] && ! is_excluded "$p" && echo "  $WOULD_DELETE $(human "$(size_kb "$p")")  $p"; done; else quarantine_mv "$BATCH" "$@"; fi
 }
-run() { [ $DRY = 1 ] && echo "  ejecutaría: $*" || "$@" >/dev/null 2>&1; }
+run() { [ $DRY = 1 ] && echo "  $WOULD_RUN: $*" || "$@" >/dev/null 2>&1; }
 
 c_caches() {
   local d b c keep
@@ -63,7 +64,7 @@ for cat in "$@"; do
   case "$cat" in
     all-safe) set -- caches xcode pkg builds installers; for c in "$@"; do echo "→ $c"; "c_$c"; done;;
     caches|xcode|pkg|builds|deps|installers) echo "→ $cat"; "c_$cat";;
-    *) echo "categoría desconocida: $cat"; exit 1;;
+    *) echo "$(T "categoría desconocida" "unknown category"): $cat"; exit 1;;
   esac
 done
 after=$(free_kb)
@@ -71,8 +72,8 @@ if [ $DRY = 0 ]; then
   freed=$(( after - before )); [ $freed -lt 0 ] && freed=0
   qkb=0
   [ -f "$QUARANTINE/$BATCH/manifest.jsonl" ] && qkb=$("$MC_PYTHON" -I -c 'import json,sys; print(sum(json.loads(l)["kb"] for l in open(sys.argv[1])))' "$QUARANTINE/$BATCH/manifest.jsonl")
-  msg="Liberado: $(human $freed)"
-  [ "$qkb" -gt 0 ] && msg="$msg · en cuarentena $(human "$qkb") (se puede restaurar 7 días; mac-care quarantine)"
-  echo "$msg  ·  libres ahora: $(human "$after")"
+  msg="$(T Liberado Freed): $(human $freed)"
+  [ "$qkb" -gt 0 ] && msg="$msg · $(T "en cuarentena $(human "$qkb") (se puede restaurar 7 días; mac-care quarantine)" "in quarantine $(human "$qkb") (can be restored for 7 days; mac-care quarantine)")"
+  echo "$msg  ·  $(T "libres ahora" "free now"): $(human "$after")"
   log "clean $* freed $(human $freed) quarantined $(human "$qkb")"
 fi

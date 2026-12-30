@@ -40,6 +40,12 @@ enum Prefs {
         try? (lines.joined(separator: "\n") + "\n").write(toFile: settingsFile, atomically: true, encoding: .utf8)
     }
 
+    /// The watchman and the CLI speak the app's language: MC_LANG is what the user picked, empty if it follows the system.
+    static func syncLanguage() {
+        let chosen = L10n.choice ?? ""
+        if (setting("MC_LANG") ?? "") != chosen { setSetting("MC_LANG", "\"\(chosen)\"") }
+    }
+
     /// Weekly Smart Care also cleans (otherwise it only reports). Off unless the user turned it on.
     static var careAutoClean: Bool {
         get { setting("CARE_AUTO_CLEAN") == "1" }
@@ -199,7 +205,7 @@ struct SettingsView: View {
     @ObservedObject private var router = Router.shared
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Ajustes", selection: $router.settingsTab) { ForEach(SettingsTab.allCases) { Text($0.rawValue).tag($0) } }
+            Picker("Ajustes", selection: $router.settingsTab) { ForEach(SettingsTab.allCases) { Text(L10n.text($0.rawValue)).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420).padding(.top, 16)
             switch router.settingsTab {
             case .general: GeneralSettings()
@@ -257,18 +263,32 @@ struct GeneralSettings: View {
     @State private var autoClean = Prefs.careAutoClean
     @State private var atLogin = Prefs.openAtLogin
     @State private var quietHours = Prefs.setting("QUIET_HOURS") ?? ""
+    @State private var language = L10n.choice ?? ""
     @State private var confirmUninstall = false
     @State private var uninstalling = false
     @State private var uninstallError: String?
+    @AppStorage(LogoCache.key) private var logos = true
 
     var body: some View {
         Form {
+            Picker("Idioma", selection: $language) {
+                Text("Automático (el del Mac)").tag(""); Text(verbatim: "Español").tag("es"); Text(verbatim: "English").tag("en")
+            }
+            .onChange(of: language) { _, v in L10n.choice = v.isEmpty ? nil : v; Prefs.syncLanguage() }
+            if (language.isEmpty ? L10n.pending : language) != L10n.language {
+                HStack {
+                    Text("Macman cambia de idioma al abrirse de nuevo.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Reabrir ahora") { Relaunch.run(Bundle.main.bundleURL) }
+                }
+            }
             Toggle("Abrir al iniciar sesión", isOn: $atLogin).onChange(of: atLogin) { _, v in Prefs.openAtLogin = v }
             Toggle("Smart Care semanal con limpieza automática", isOn: $autoClean).onChange(of: autoClean) { _, v in Prefs.careAutoClean = v }
             Picker("Sesiones y cuentas de IA", selection: $aiMode) {
                 Text("Detectar solo").tag("auto"); Text("Mostrar").tag("on"); Text("Ocultar (no uso agentes)").tag("off")
             }
             .onChange(of: aiMode) { _, v in Prefs.applyAIMode(v) }
+            Toggle("Descargar los logos de las empresas de tus cuentas", isOn: $logos)
             HStack {
                 Text("Acceso total al disco")
                 Spacer()
@@ -293,6 +313,7 @@ struct GeneralSettings: View {
             } else {
                 Text("Actualizaciones: se activan con la primera versión publicada.").font(.caption).foregroundStyle(.secondary)
             }
+            CopyDiagnosticsRow()
             Button("Ver la bienvenida otra vez") { UserDefaults.standard.set(false, forKey: "onboarded") }
             HStack {
                 Button(uninstalling ? "Desinstalando…" : "Desinstalar Macman…", role: .destructive) { confirmUninstall = true }
@@ -325,7 +346,7 @@ struct GeneralSettings: View {
         }.value
         guard ok else {
             uninstalling = false
-            uninstallError = "No se pudo desinstalar el vigilante. Inténtalo de nuevo."
+            uninstallError = L("No se pudo desinstalar el vigilante. Inténtalo de nuevo.")
             return
         }
         Prefs.openAtLogin = false

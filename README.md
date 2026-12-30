@@ -4,9 +4,9 @@
 Native macOS app and menu bar, a terminal command, and an MCP server, with an assistant that uses
 *your own* Claude or ChatGPT login. Everything runs on your Mac.
 
-> **Status:** early. The interface, the spoken commands and the terminal output are in **Spanish**;
-> the documentation and the code are in English. There is no signed download yet, so for now you
-> build it from source. Internally it is still called `mac-care` (command, data folder, MCP server).
+> **Status:** early. The app, the spoken commands and the terminal output are in **English and Spanish**:
+> they follow your Mac's language unless you pick one in Settings. There is no signed download yet, so
+> for now you build it from source. Internally it is still called `mac-care` (command, data folder, MCP server).
 
 ## Why
 

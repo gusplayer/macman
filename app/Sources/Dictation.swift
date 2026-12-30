@@ -47,19 +47,20 @@ final class DictationStore: ObservableObject {
             let c = NSWorkspace.OpenConfiguration()
             c.activates = false
             c.addsToRecentItems = false
+            c.arguments = ["-AppleLanguages", "(\(L10n.language))"]      // it is another app: it does not know what the user picked here
             do {
                 let helper = try await Self.prepareHelper()
                 guard enabled, !Task.isCancelled else { return }      // turned off meanwhile
                 _ = try await NSWorkspace.shared.openApplication(at: helper, configuration: c)
             } catch {
-                launchError = "No pude abrir el dictado: \(error.localizedDescription)"
+                launchError = L("No pude abrir el dictado: \(error.localizedDescription)")
                 return
             }
             for _ in 0..<50 where enabled {
                 if let l = LineSocket.connect(DictationPaths.socket) { attach(l); return }
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            if enabled { launchError = "El dictado no respondió. Apágalo y vuelve a encenderlo." }
+            if enabled { launchError = L("El dictado no respondió. Apágalo y vuelve a encenderlo.") }
         }
     }
 
@@ -98,7 +99,7 @@ final class DictationStore: ObservableObject {
     private func closed(_ l: LineSocket) {
         guard link === l else { return }
         link = nil
-        handOver(.init(delivered: false, why: "El dictado se cerró."))
+        handOver(.init(delivered: false, why: L("El dictado se cerró.")))
         state = nil
         guard enabled else { return }
         // it crashed: start it again, but not in a loop
@@ -106,7 +107,7 @@ final class DictationStore: ObservableObject {
         if restarts.count <= 3 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { DictationStore.shared.start() } }
         } else {
-            launchError = "El dictado se cierra solo. Apágalo y vuelve a encenderlo."
+            launchError = L("El dictado se cierra solo. Apágalo y vuelve a encenderlo.")
         }
     }
 
@@ -122,15 +123,15 @@ final class DictationStore: ObservableObject {
 
     /// Only the helper may type in other apps.
     func deliver(_ d: DictationDelivery) async -> DictationDelivered {
-        guard let link, state?.accessibility == true else { return .init(delivered: false, why: "El dictado no está listo y es quien puede escribir.") }
-        guard delivering == nil else { return .init(delivered: false, why: "Todavía estoy escribiendo lo anterior.") }
+        guard let link, state?.accessibility == true else { return .init(delivered: false, why: L("El dictado no está listo y es quien puede escribir.")) }
+        guard delivering == nil else { return .init(delivered: false, why: L("Todavía estoy escribiendo lo anterior.")) }
         return await withCheckedContinuation { c in
             delivering = c
             link.send(d)
             let long = 8 + Double(d.text.count) / 100
             deliveryEnd = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(long))
-                if !Task.isCancelled { self?.handOver(.init(delivered: false, why: "El dictado no contestó.")) }
+                if !Task.isCancelled { self?.handOver(.init(delivered: false, why: L("El dictado no contestó."))) }
             }
         }
     }
@@ -143,13 +144,21 @@ final class DictationStore: ObservableObject {
 
     // MARK: settings
 
+    /// Once, on the first start of the version with two languages: until then dictation was in Spanish for
+    /// everyone. Who already used it keeps it, even if the app now follows a Mac in English.
+    static func keepLanguage(_ d: UserDefaults) {
+        guard !d.bool(forKey: "dictationLanguageKept") else { return }
+        d.set(true, forKey: "dictationLanguageKept")
+        if d.bool(forKey: "dictationSetupShown"), d.string(forKey: "dictationLocale") == nil { d.set(DictationConfig().locale, forKey: "dictationLocale") }
+    }
+
     var config: DictationConfig {
         get {
             var c = DictationConfig()
             let d = UserDefaults.standard
             c.key = d.string(forKey: "dictationKey").flatMap(DictationConfig.Key.init) ?? .fn
             c.orderKey = Self.orderKey(d.string(forKey: "orderKey"), typing: c.key)
-            c.locale = d.string(forKey: "dictationLocale") ?? c.locale
+            c.locale = d.string(forKey: "dictationLocale") ?? (L10n.isEnglish ? "en-US" : c.locale)
             c.replacements = d.dictionary(forKey: "dictationReplacements") as? [String: String] ?? Self.defaultReplacements
             // the user's words first, then their projects: the model takes a limited number of hints
             var seen = Set<String>()
@@ -222,14 +231,14 @@ struct DictationSettings: View {
     @State private var newTo = ""
     @State private var fnFree = DictationStore.fnKeyIsFree
 
-    private static let locales = [("es-MX", "Español (México)"), ("es-US", "Español (Estados Unidos)"), ("es-ES", "Español (España)"),
-                                  ("es-CL", "Español (Chile)"), ("en-US", "Inglés")]
-    private static let keys: [(DictationConfig.Key, String)] = [(.fn, "fn 🌐"), (.rightCommand, "⌘ derecha"), (.rightOption, "⌥ derecha")]
+    private static let locales = [("es-MX", L("Español (México)")), ("es-US", L("Español (Estados Unidos)")), ("es-ES", L("Español (España)")),
+                                  ("es-CL", L("Español (Chile)")), ("en-US", L("Inglés"))]
+    private static let keys: [(DictationConfig.Key, String)] = [(.fn, L("fn 🌐")), (.rightCommand, L("⌘ derecha")), (.rightOption, L("⌥ derecha"))]
 
     var body: some View {
         SwiftUI.Section {
             Toggle("Dictar con la voz en cualquier app", isOn: $store.enabled)
-            note("Mantén pulsada la tecla y habla; al soltarla, el texto se escribe donde está el cursor. Con dos toques queda escuchando hasta el siguiente toque. Al dictar nunca pulsa Intro por ti. El audio se transcribe en tu Mac: no se guarda ni sale de él.")
+            note(L("Mantén pulsada la tecla y habla; al soltarla, el texto se escribe donde está el cursor. Con dos toques queda escuchando hasta el siguiente toque. Al dictar nunca pulsa Intro por ti. El audio se transcribe en tu Mac: no se guarda ni sale de él."))
             if let e = store.launchError { Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout) }
         }
         if store.enabled {
@@ -239,8 +248,8 @@ struct DictationSettings: View {
                     ForEach(Self.keys.filter { $0.0 != store.config.key }, id: \.0) { Text($0.1).tag(DictationConfig.Key?.some($0.0)) }
                     Text("Ninguna").tag(DictationConfig.Key?.none)
                 }
-                note("Mantenla pulsada y dilo: " + IslandController.orderExamples + " La respuesta sale en la isla.")
-                note("Las órdenes se entienden en tu Mac. Lo que no reconozca se envía como texto a tu asistente (Claude o ChatGPT), que solo puede consultar. Apagar, cerrar o borrar siempre te pide un clic.")
+                note(L("Mantenla pulsada y dilo: ") + IslandController.orderExamples + L(" La respuesta sale en la isla."))
+                note(L("Las órdenes se entienden en tu Mac. Lo que no reconozca se envía como texto a tu asistente (Claude o ChatGPT), que solo puede consultar. Apagar, cerrar o borrar siempre te pide un clic."))
             }
             SwiftUI.Section("Opciones") {
                 Picker("Tecla para escribir", selection: Binding(get: { store.config.key }, set: { store.config.key = $0 })) {
@@ -253,7 +262,7 @@ struct DictationSettings: View {
                     .lineLimit(1...4)
                     .onSubmit { store.customWords = words }
                     .onDisappear { if words != store.customWords { store.customWords = words } }
-                note("Ayudan a reconocer nombres propios y términos técnicos. Tus proyectos ya están incluidos.")
+                note(L("Ayudan a reconocer nombres propios y términos técnicos. Tus proyectos ya están incluidos."))
             }
             SwiftUI.Section("Correcciones") {
                 ForEach(store.config.replacements.sorted { $0.key < $1.key }, id: \.key) { from, to in
@@ -281,15 +290,15 @@ struct DictationSettings: View {
 
     @ViewBuilder private func setup(_ s: DictationState) -> some View {
         SwiftUI.Section("Lo que necesita") {
-            step("Micrófono", done: s.microphone == .granted, button: s.microphone == .denied ? "Abrir Ajustes…" : "Permitir…") { store.send(.requestMicrophone) }
-            step("Accesibilidad, para leer la tecla y escribir el texto", done: s.accessibility, button: "Permitir…") { store.send(.requestAccessibility) }
+            step(L("Micrófono"), done: s.microphone == .granted, button: s.microphone == .denied ? L("Abrir Ajustes…") : L("Permitir…")) { store.send(.requestMicrophone) }
+            step(L("Accesibilidad, para leer la tecla y escribir el texto"), done: s.accessibility, button: L("Permitir…")) { store.send(.requestAccessibility) }
             if let p = s.modelProgress {
                 HStack { Text("Descargando el idioma"); Spacer(); ProgressView(value: p).frame(width: 140) }
             } else {
-                step("Idioma en este Mac (se descarga de Apple una vez)", done: s.model, button: "Descargar") { store.send(.installModel) }
+                step(L("Idioma en este Mac (se descarga de Apple una vez)"), done: s.model, button: L("Descargar")) { store.send(.installModel) }
             }
             if store.config.key == .fn {
-                step("Tecla 🌐 libre: en Teclado, «Al pulsar 🌐» → «No hacer nada»", done: fnFree, button: "Abrir Teclado…") {
+                step(L("Tecla 🌐 libre: en Teclado, «Al pulsar 🌐» → «No hacer nada»"), done: fnFree, button: L("Abrir Teclado…")) {
                     open("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in fnFree = DictationStore.fnKeyIsFree }

@@ -6,7 +6,7 @@ description: Mac care for developers. Analyzes disk, CPU, RAM, swap, battery and
 # Macman
 
 Health and cleaning agent for this Mac. Answer in the user's language. The command is `mac-care`
-(`mac-care help`); its output is in Spanish. This skill is a link into the project's folder, where
+(`mac-care help`); its output is in English or Spanish, like the app. This skill is a link into the project's folder, where
 `config.sh` has the settings and `CLAUDE.md` the rules for changing the code. The log is
 `~/Library/Logs/mac-care.log`. A launchd watchman warns about memory, disk, runaway processes and reboots
 after a freeze.

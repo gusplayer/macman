@@ -211,5 +211,42 @@ class Settings(unittest.TestCase):
         self.assertEqual(c["pause"], {"builds", "docker"})
 
 
+class PauseByRequest(unittest.TestCase):
+    """The MCP tools pause_process and resume_process, on a real `sleep`."""
+    def setUp(self):
+        import mcp_server
+        self.mcp = mcp_server
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.p = subprocess.Popen(["/bin/sleep", "60"])
+        self.addCleanup(lambda: (self.p.kill(), self.p.wait()))
+        for name, value in (("STATE_FILE", os.path.join(self.tmp.name, "paused.json")), ("LOCK_FILE", os.path.join(self.tmp.name, "lock")),
+                            ("HISTORY_FILE", os.path.join(self.tmp.name, "history.json")), ("conf", lambda: self.c),
+                            ("candidates", lambda c: [{"key": "app:Prueba", "name": "Prueba", "what": "apps", "pids": [self.p.pid], "mb": 300}])):
+            self.addCleanup(setattr, guard, name, getattr(guard, name))
+            setattr(guard, name, value)
+        self.c = conf()
+
+    def test_two_steps_pause_and_resume(self):
+        ask = self.mcp.t_pause_process({"pid": self.p.pid})
+        self.assertEqual(ask["would_pause"]["name"], "Prueba")
+        self.assertNotIn("T", state_of(self.p.pid))
+        self.assertIn("refused", self.mcp.t_pause_process({"pid": self.p.pid, "confirm": True}))      # no token
+        self.assertNotIn("T", state_of(self.p.pid))
+        done = self.mcp.t_pause_process({"pid": self.p.pid, "confirm": True, "confirm_token": ask["confirm_token"]})
+        self.assertEqual(done["paused"], "Prueba")
+        self.assertIn("T", state_of(self.p.pid))
+        self.assertEqual(self.mcp.t_pause_process({"pid": self.p.pid})["refused"], "already paused")
+        back = self.mcp.t_resume_process({})
+        self.assertIn("T", state_of(self.p.pid))
+        self.assertEqual(self.mcp.t_resume_process({"confirm": True, "confirm_token": back["confirm_token"]})["resumed"], 1)
+        self.assertNotIn("T", state_of(self.p.pid))
+
+    def test_only_what_the_user_allowed(self):
+        self.assertIn("refused", self.mcp.t_pause_process({"pid": os.getpid()}))
+        self.c = conf(enabled=False)
+        self.assertIn("guard is off", self.mcp.t_pause_process({"pid": self.p.pid})["refused"])
+
+
 if __name__ == "__main__":
     unittest.main()

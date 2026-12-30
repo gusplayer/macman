@@ -37,11 +37,13 @@ check_crash_reboot() {
   # the last sample taken before the crash (the monitor may start long after the reboot)
   local last="" before
   before=$(date -r "$(stat -f %m "$latest")" '+%F %T')
-  last=$(ls "$METRICS_DIR"/*.csv 2>/dev/null | sort | tail -2 | while IFS= read -r c; do cat "$c"; done | awk -F, -v b="$before" '
+  last=$(ls "$METRICS_DIR"/*.csv 2>/dev/null | sort | tail -2 | while IFS= read -r c; do cat "$c"; done | awk -F, -v b="$before" \
+    -v fmt="$(T 'memoria disponible %s%%, swap %d de %d GB, disco %s GB; lo que más usaba: %s' '%s%% of memory available, %d of %d GB of swap, %s GB of disk; using the most: %s')" '
     $1 ~ /^[0-9]/ && $1 < b {t=$10; gsub(/ \([0-9]+\)/,"",t); gsub(";",",",t)
-      r=sprintf("memoria disponible %s%%, swap %d de %d GB, disco %s GB; lo que más usaba: %s", $3, $4/1024+0.5, $5/1024+0.5, $7, t)}
+      r=sprintf(fmt, $3, $4/1024+0.5, $5/1024+0.5, $7, t)}
     END{print r}')
-  notify "El Mac se reinició por un bloqueo" "Antes del bloqueo: ${last:-sin datos}." Sosumi crash critical
+  notify "$(T "El Mac se reinició por un bloqueo" "The Mac restarted after freezing")" \
+    "$(T "Antes del bloqueo: ${last:-sin datos}." "Before it froze: ${last:-no data}.")" Sosumi crash critical
   log "CRASH-REBOOT $latest :: ${why:-watchdog} :: $last"
 }
 
@@ -142,16 +144,18 @@ while true; do
   case "$ALERT_STEP" in
     fire)
       if [ "$mem" -eq 2 ]; then
-        if [ "$swap_rush" -gt 0 ]; then why="macOS pasó ${swap_rush} GB de memoria al disco en 5 minutos y solo quedan ${disk} GB."
-        elif [ "$disk" -lt "$DISK_CRIT_GB" ]; then why="Quedan ${disk} GB de disco y macOS los necesita como memoria extra."
-        else why="macOS casi no tiene memoria disponible."; fi
-        notify "Memoria al límite: el Mac puede congelarse" "$why Lo que más usa: $(top_apps_text 2)." Sosumi mem-critical critical
+        if [ "$swap_rush" -gt 0 ]; then why=$(T "macOS pasó ${swap_rush} GB de memoria al disco en 5 minutos y solo quedan ${disk} GB." "macOS moved ${swap_rush} GB of memory to the disk in 5 minutes and only ${disk} GB are left.")
+        elif [ "$disk" -lt "$DISK_CRIT_GB" ]; then why=$(T "Quedan ${disk} GB de disco y macOS los necesita como memoria extra." "${disk} GB of disk are left and macOS needs them as extra memory.")
+        else why=$(T "macOS casi no tiene memoria disponible." "macOS has almost no memory available."); fi
+        top=$(top_apps_text 2)
+        notify "$(T "Memoria al límite: el Mac puede congelarse" "Memory at the limit: the Mac may freeze")" "$why $(T "Lo que más usa: $top." "Using the most: $top.")" Sosumi mem-critical critical
         log "SNAPSHOT"; app_groups | head -12 | sed 's/^/  /' >> "$MC_LOG"
       else
-        notify "La memoria está exigida" "Todavía hay margen. Lo que más usa: $(top_apps_text 2)." "" mem-warn warn
+        top=$(top_apps_text 2)
+        notify "$(T "La memoria está exigida" "Memory is under pressure")" "$(T "Todavía hay margen. Lo que más usa: $top." "There is still room. Using the most: $top.")" "" mem-warn warn
         [ "$MC_QUIET" = 1 ] && alert_quiet mem
       fi ;;
-    clear) notify "La memoria volvió a la normalidad" "Ya no hay riesgo de bloqueo." "" mem-ok info ;;
+    clear) notify "$(T "La memoria volvió a la normalidad" "Memory is back to normal")" "$(T "Ya no hay riesgo de bloqueo." "There is no longer a risk of freezing.")" "" mem-ok info ;;
   esac
 
   # Disk: below DISK_SWAP_MIN_GB macOS may not be able to grow swap; below DISK_CRIT_GB, or falling
@@ -163,15 +167,18 @@ while true; do
   case "$ALERT_STEP" in
     fire)
       if [ "$eta_min" -gt 0 ]; then
-        notify "El disco se está llenando muy rápido" "Quedan ${disk} GB y, a este ritmo, se acaban en unos ${eta_min} min. Detén lo que esté escribiendo o libera espacio ahora." Sosumi disk-critical critical
+        notify "$(T "El disco se está llenando muy rápido" "The disk is filling up very fast")" \
+          "$(T "Quedan ${disk} GB y, a este ritmo, se acaban en unos ${eta_min} min. Detén lo que esté escribiendo o libera espacio ahora." "${disk} GB are left and, at this rate, they will be gone in about ${eta_min} min. Stop whatever is writing or free up space now.")" Sosumi disk-critical critical
       elif [ "$dl" -eq 2 ]; then
-        notify "Disco casi lleno: el Mac puede congelarse" "Quedan ${disk} GB. Libera espacio ahora: macOS lo necesita como memoria extra." Sosumi disk-critical critical
+        notify "$(T "Disco casi lleno: el Mac puede congelarse" "Disk almost full: the Mac may freeze")" \
+          "$(T "Quedan ${disk} GB. Libera espacio ahora: macOS lo necesita como memoria extra." "${disk} GB are left. Free up space now: macOS needs it as extra memory.")" Sosumi disk-critical critical
       else
         dup=0; [ "$mem" -eq 2 ] && dup=1
-        notify "Poco espacio en disco" "Quedan ${disk} GB. Con menos de ${DISK_CRIT_GB} GB, el Mac puede congelarse si se le acaba la memoria." "" disk-warn warn "$dup"
+        notify "$(T "Poco espacio en disco" "Low disk space")" \
+          "$(T "Quedan ${disk} GB. Con menos de ${DISK_CRIT_GB} GB, el Mac puede congelarse si se le acaba la memoria." "${disk} GB are left. Below ${DISK_CRIT_GB} GB the Mac may freeze if it runs out of memory.")" "" disk-warn warn "$dup"
         [ "$MC_QUIET" = 1 ] && [ "$dup" = 0 ] && alert_quiet disk
       fi ;;
-    clear) notify "El disco vuelve a tener espacio" "Quedan ${disk} GB libres." "" disk-ok info ;;
+    clear) notify "$(T "El disco vuelve a tener espacio" "The disk has space again")" "$(T "Quedan ${disk} GB libres." "${disk} GB are free.")" "" disk-ok info ;;
   esac
 
   # Memory guard (opt-in, reversible: guard.py). It runs only while memory is under pressure or

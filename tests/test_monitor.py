@@ -50,7 +50,7 @@ class Loop(unittest.TestCase):
         conf = dict({"MON_INTERVAL": 1, "MEM_WARN_SECS": 1, "SAMPLE_SECS": 9999, "ALERT_CLEAR_MIN": 0}, **conf)
         with open(os.path.join(self.state, "local.sh"), "w") as f:
             f.write("".join("%s=%s\n" % kv for kv in conf.items()))
-        env = {"HOME": self.home, "PATH": self.fake + ":/usr/bin:/bin:/usr/sbin:/sbin", "MC_PYTHON": "/usr/bin/python3", "USER": "x"}
+        env = {"HOME": self.home, "PATH": self.fake + ":/usr/bin:/bin:/usr/sbin:/sbin", "MC_PYTHON": "/usr/bin/python3", "USER": "x", "MC_LANG": "es"}
         p = subprocess.Popen(["/bin/bash", os.path.join(self.root, "bin", "monitor.sh")], env=env, start_new_session=True,
                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 

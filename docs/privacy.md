@@ -9,6 +9,7 @@ Macman has no server, no account and no telemetry. What it learns stays in
 - Claude Code and Codex transcripts, for token counts, dates and models.
 - Account details from the Claude and Codex logins: email, organization and plan.
 - Names, sizes and dates in your code folders, databases and Docker.
+- The title, artist and cover of what is playing, for the island. They are not saved or sent.
 - `.env` files, for the **names** of variables. Values are not kept or shown.
 
 ## What leaves your Mac
@@ -17,8 +18,9 @@ Macman has no server, no account and no telemetry. What it learns stays in
 |---|---|---|
 | Your AI provider, through `claude` or `codex` | You use the assistant, or an agent calls an MCP tool | Your question and the results of the tools it uses: names of processes, projects and accounts, sizes, command lines, log lines |
 | Your AI provider | Plan limits are refreshed: when you ask, in the background if allowed, and in the weekly Smart Care | One minimal request per account |
-| Company websites | An account shows its organization's logo | A request for the icon |
+| Company websites | An account shows its organization's logo | A request for the icon. You can turn it off in Settings → General |
 | The update feed | Once a day, only in builds that have one configured | A normal web request |
+| YouTube | You put a video under the island | What its embedded player sends. No cookies are kept |
 | Apple | You download a dictation language | Handled by macOS |
 
 Building from source also downloads Python and Sparkle from GitHub.

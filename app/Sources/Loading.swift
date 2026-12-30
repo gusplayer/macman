@@ -146,8 +146,8 @@ struct DiskAccessCard: View {
                 Image(systemName: "lock.open.display").font(.title2).foregroundStyle(.blue).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
                     Text("Un solo permiso para revisarlo todo").font(.headline)
-                    Text((missing.isEmpty ? "" : "Sin medir: " + missing.joined(separator: ", ") + ". ")
-                         + "En vez de que macOS te pregunte carpeta por carpeta, activa Macman en «Acceso total al disco». Macman solo lee: nunca borra tus archivos sin preguntarte.")
+                    Text((missing.isEmpty ? "" : L("Sin medir: ") + missing.joined(separator: ", ") + ". ")
+                         + L("En vez de que macOS te pregunte carpeta por carpeta, activa Macman en «Acceso total al disco». Macman solo lee: nunca borra tus archivos sin preguntarte."))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button("Abrir Ajustes del Sistema") { DiskAccess.openSettings() }.buttonStyle(.borderedProminent)
@@ -187,9 +187,9 @@ extension Store {
     nonisolated static func read<T: Decodable>(_ type: T.Type, _ args: [String]) async -> Result<T, ReadError> {
         let root = Paths.root
         let data = await Task.detached { Store.run(root, args) }.value
-        if let e = Store.errorMessage(data) { return .failure(ReadError(message: "No se pudo leer: \(e)")) }
+        if let e = Store.errorMessage(data) { return .failure(ReadError(message: L("No se pudo leer: \(e)"))) }
         guard let data, let v = try? JSONDecoder().decode(T.self, from: data) else {
-            return .failure(ReadError(message: "Macman recibió una respuesta que no entiende."))
+            return .failure(ReadError(message: L("Macman recibió una respuesta que no entiende.")))
         }
         return .success(v)
     }

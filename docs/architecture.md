@@ -17,6 +17,7 @@ numbers.
 | `bin/` | The engine: bash 3.2 and Python with the standard library only |
 | `app/Sources/` | The SwiftUI app: window, menu bar, island, assistant |
 | `app/Dictation/` | The dictation helper, a separate app with its own permissions |
+| `app/Media/` | Reads what is playing, in a small process of its own |
 | `app/Shared/` | Messages between the two, compiled into both |
 | `launchd/` | Template for the watchman's agent |
 | `skill/` | The `/mac-care` skill for Claude Code |

@@ -36,7 +36,7 @@ struct AccountIdentity {
         } else if !org.isEmpty && !org.hasSuffix("'s Organization") {
             name = org
         } else {
-            name = key == "personal" ? "Personal" : key.capitalized
+            name = key == "personal" ? L("Personal") : key.capitalized
         }
         let d = email?.split(separator: "@").last.map(String.init)?.lowercased()
         domain = isCodex ? nil : (d.flatMap { freeMailDomains.contains($0) ? nil : $0 })
@@ -65,6 +65,8 @@ final class LogoCache: ObservableObject {
     static let shared = LogoCache()
     @Published private(set) var images: [String: NSImage] = [:]
     private var requested: Set<String> = []
+    /// Off in Settings: nothing is asked to those sites, and the initials are used.
+    nonisolated static let key = "companyLogos"
     private let dir = NSHomeDirectory() + "/Library/Application Support/mac-care/logos"
 
     func image(for domain: String) -> NSImage? {
@@ -74,7 +76,7 @@ final class LogoCache: ObservableObject {
             images[domain] = img
             return img
         }
-        if !requested.contains(domain) {
+        if !requested.contains(domain), UserDefaults.standard.object(forKey: LogoCache.key) as? Bool ?? true {
             requested.insert(domain)
             Task { await fetch(domain, to: file) }
         }
@@ -83,17 +85,29 @@ final class LogoCache: ObservableObject {
 
     private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
-    private func get(_ url: URL) async -> Data? {
+    /// At most `limit` bytes, and only over https (the page of the site chooses the address). Past the
+    /// limit: nothing, or what arrived so far with `partial`.
+    private func get(_ url: URL, limit: Int, partial: Bool = false) async -> Data? {
+        guard url.scheme == "https" else { return nil }
         var req = URLRequest(url: url, timeoutInterval: 10)
         req.setValue(LogoCache.userAgent, forHTTPHeaderField: "User-Agent")   // many sites 403 non-browsers
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        guard let (bytes, resp) = try? await URLSession.shared.bytes(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200, partial || resp.expectedContentLength <= Int64(limit) else { return nil }
+        return try? await LogoCache.read(bytes, limit: limit, partial: partial)
+    }
+
+    nonisolated static func read<S: AsyncSequence>(_ bytes: S, limit: Int, partial: Bool) async throws -> Data? where S.Element == UInt8 {
+        var data = Data()
+        for try await b in bytes {
+            if data.count == limit { return partial ? data : nil }
+            data.append(b)
+        }
         return data
     }
 
     /// Icons the home page declares (<link rel="apple-touch-icon"|"icon" href=…>), best first.
     private func declaredIcons(_ domain: String) async -> [URL] {
-        guard let base = URL(string: "https://" + domain + "/"), let data = await get(base),
+        guard let base = URL(string: "https://" + domain + "/"), let data = await get(base, limit: 512 << 10, partial: true),
               let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return [] }
         var touch: [URL] = [], icons: [URL] = []
         let tag = try! NSRegularExpression(pattern: "<link[^>]+>", options: .caseInsensitive)
@@ -112,7 +126,7 @@ final class LogoCache: ObservableObject {
         var candidates = await declaredIcons(domain)
         candidates += ["/apple-touch-icon.png", "/favicon.ico"].compactMap { URL(string: "https://" + domain + $0) }
         for url in candidates {
-            guard let data = await get(url), let img = NSImage(data: data), img.size.width >= 16 || url.pathExtension == "svg" else { continue }
+            guard let data = await get(url, limit: 2 << 20), let img = NSImage(data: data), img.size.width >= 16 || url.pathExtension == "svg" else { continue }
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             try? data.write(to: URL(fileURLWithPath: file))
             images[domain] = img

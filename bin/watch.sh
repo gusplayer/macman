@@ -16,8 +16,8 @@ if [ -f "$PREV" ]; then
     # None for macOS's own processes: they cannot be stopped from Macman.
     start=$(ps -o lstart= -p "$pid" 2>/dev/null); ref=$pid
     case "$(ps -o comm= -p "$pid" 2>/dev/null)" in /System/*|/usr/libexec/*|/usr/sbin/*|/sbin/*|/Library/Apple/*) ref=""; start="";; esac
-    alert_once "cpu-$pid" $((ALERT_COOLDOWN_H*3600)) "Un proceso no para de trabajar" \
-      "$name lleva más de 15 minutos ocupando unos $(( (pct + 50) / 100 )) núcleos del procesador." warn "cpu-$pid" "$ref" "$start"
+    alert_once "cpu-$pid" $((ALERT_COOLDOWN_H*3600)) "$(T "Un proceso no para de trabajar" "A process will not stop working")" \
+      "$(T "$name lleva más de 15 minutos ocupando unos $(( (pct + 50) / 100 )) núcleos del procesador." "$name has been using about $(( (pct + 50) / 100 )) processor cores for more than 15 minutes.")" warn "cpu-$pid" "$ref" "$start"
   done < "$CUR"
 fi
 mv "$CUR" "$PREV"

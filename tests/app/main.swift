@@ -134,7 +134,7 @@ func orderTests() {
         ("Ya puede dormirse", .awakeOff), ("Quita el modo despierto", .awakeOff),
         ("Llévame a netadmin", .session("a")), ("Llévame a net admin.", .session("a")), ("Ve a la sesión de orders backend", .session("b")), ("abre mac care", .session("c")),
         ("Llévame a yet admin", .session("a")), ("Vamos a Dóveli", .session("d")), ("Dovely", .session("d")), ("Llévame a la sesión que me espera", .waitingSession),
-        ("Abre los puertos", .page(.ports)), ("Muéstrame la memoria", .page(.memory)), ("Abre los ajustes", .section(.settings)), ("ver las sesiones", .page(.sessions)),
+        ("Abre los puertos", .ports), ("Muéstrame la memoria", .page(.memory)), ("Abre los ajustes", .section(.settings)), ("ver las sesiones", .page(.sessions)),
         ("Escanea mi Mac", .scan), ("Haz un escaneo", .scan), ("Haz un escaneo completo del equipo", .scan), ("Analiza el Mac", .scan), ("Revisa mi computador", .scan),
         ("¿Qué debería mejorar en mi equipo?", .scan), ("Revisa el pull request", .ask), ("Analiza por qué va lento", .ask), ("¿Qué debería mejorar en el código?", .ask),
         ("Libera espacio", .clean), ("Limpia el disco", .clean), ("Borra la caché", .clean), ("Cierra las sesiones dormidas", .closeIdle),
@@ -166,6 +166,27 @@ func orderTests() {
         let got = VoiceOrder.parse(said, sessions: open, apps: ["Macman", "Slack", "Google Chrome", "Warp", "Brave Browser"], now: now)
         check(got == want, "«\(said)» → \(got), no \(want)")
     }
+}
+
+/// Where a session is, when it is not in Warp.
+func placeTests() {
+    let fm = FileManager.default, base = NSTemporaryDirectory() + "mc-ws-\(getpid())"
+    defer { try? fm.removeItem(atPath: base) }
+    func ws(_ id: String, _ folder: String, _ age: Double) {
+        try! fm.createDirectory(atPath: base + "/" + id, withIntermediateDirectories: true)
+        try! Data("{\"folder\": \"file://\(folder)\"}".utf8).write(to: URL(fileURLWithPath: base + "/" + id + "/workspace.json"))
+        fm.createFile(atPath: base + "/" + id + "/state.vscdb", contents: Data(), attributes: [.modificationDate: Date().addingTimeInterval(-age)])
+    }
+    ws("a", "/x/mi%20app", 10); ws("b", "/x", 10); ws("c", "/x/mi%20app/web", 9999); ws("d", "/y", 10)
+    let since = Date().addingTimeInterval(-60)
+    func at(_ d: String) -> String? { SessionPlace.window(for: d, storage: base, since: since) }
+    check(at("/x/mi app/web/src") == "/x/mi app", "la ventana abierta más cercana, no una de otro día: \(at("/x/mi app/web/src") ?? "-")")
+    check(at("/x/otra") == "/x" && at("/xy") == nil && at("/z") == nil, "si ninguna la contiene, no abre otra")
+    var s = LiveSession(pid: Int(getpid()), sessionId: "9361edfc-b4fe-4e08-9c6b-e2b0328d8e26", cwd: "/x", status: "idle", waitingFor: nil, statusUpdatedAt: nil, entrypoint: "claude-vscode", name: "Un título")
+    check(SessionPlace.conversation(s, CodeEditor.all[2])?.absoluteString == "cursor://anthropic.claude-code/open?session=9361edfc-b4fe-4e08-9c6b-e2b0328d8e26" && s.cannotBeTold != nil, "la conversación del panel")
+    s = LiveSession(pid: 1, sessionId: "x&prompt=borra", cwd: "/x", status: nil, waitingFor: nil, statusUpdatedAt: nil, entrypoint: nil)
+    check(SessionPlace.conversation(s, CodeEditor.all[0]) == nil && !s.isPanel, "solo un identificador")
+    check(parentPid(getpid()) == getppid() && parentPid(1) == 0 && parentPid(99999999) == nil, "también de procesos de otro usuario")
 }
 
 /// Tasks for a session: who, and the words as they were said.
@@ -314,6 +335,12 @@ func prefsTests() {
     check(MainActor.assumeIsolated { IslandController.quiet("22-8", hour: 23) && IslandController.quiet("22-8", hour: 3) && !IslandController.quiet("22-8", hour: 12) && !IslandController.quiet("", hour: 3) }, "horas de silencio")
     check(fmtDisk(460.43) == "494 GB", "disco como en Finder: \(fmtDisk(460.43))")
     check(DictationStore.isOn(d), "el dictado viene activado")
+    MainActor.assumeIsolated { DictationStore.keepLanguage(d) }
+    check(d.string(forKey: "dictationLocale") == nil, "quien empieza ahora dicta en el idioma de la app")
+    d.set(true, forKey: "dictationSetupShown"); MainActor.assumeIsolated { DictationStore.keepLanguage(d) }
+    check(d.string(forKey: "dictationLocale") == nil, "y solo se mira una vez")
+    d.removeObject(forKey: "dictationLanguageKept"); MainActor.assumeIsolated { DictationStore.keepLanguage(d) }
+    check(d.string(forKey: "dictationLocale") == "es-MX", "quien ya dictaba en español sigue igual")
     d.set(false, forKey: "dictationEnabled")
     check(!DictationStore.isOn(d), "si el usuario lo apaga, sigue apagado")
     d.removePersistentDomain(forName: name)
@@ -329,12 +356,17 @@ func prefsTests() {
     func height(_ p: IslandPage) -> CGFloat { m.page = p; return IslandMetrics.size(.expanded, m, notch: .zero, bar: 30).height }
     for n in 0...4 {
         m.sessions = (0..<n).map { session("\($0)", "busy", at: now) }
-        check([IslandPage.power, .scan, .ports, .awake, .profiles, .sessions, .memory, .cpu, .disk].allSatisfy { height($0) >= height(.main) }, "ninguna página es más baja que la principal (\(n) sesiones)")
+        check([IslandPage.power, .scan, .awake, .profiles, .sessions, .memory, .cpu, .disk].allSatisfy { height($0) >= height(.main) }, "ninguna página es más baja que la principal (\(n) sesiones)")
     }
     m.sessions = [session("1", "busy", at: now)]
     let flat = IslandMetrics.closedWidth(m, notch: 0), notched = IslandMetrics.closedWidth(m, notch: 185)
     check(flat == 44 + 3 * 50 + 3 * IslandMetrics.between + 2 * IslandMetrics.edge, "sin notch mide lo que muestra: \(flat)")
     check(notched == 185 + 2 * (50 + 50 + 2 * IslandMetrics.between + IslandMetrics.edge), "con notch, los dos lados iguales: \(notched)")
+    let quiet = height(.main)
+    m.media = MediaTrack(title: "a", artist: "b")
+    check(IslandMetrics.closedWidth(m, notch: 0) == flat + 60 && IslandMetrics.closedWidth(m, notch: 185) == notched + 60, "lo que suena ocupa un sitio a cada lado")
+    check(height(.main) == quiet + IslandMetrics.media + IslandMetrics.gap && [IslandPage.power, .scan, .disk].allSatisfy { height($0) >= height(.main) }, "y una tarjeta al abrirla")
+    m.media = nil
     m.prefs.left = []; m.prefs.right = []
     check(IslandMetrics.closedWidth(m, notch: 185) == 185, "sin medidores solo queda el notch")
     let g = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1000, height: 800), notch: .zero, barHeight: 30)
@@ -517,6 +549,68 @@ func boardTests() {
     check(boardMove("d", to: 0, over: "b", in: z, max: 3) == [["a", "d", "c"], ["b"]], "lleno: se cambian de lado")
 }
 
+func mediaTests() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    func read(_ title: String, playing: Bool = true, at: Double = 0, rate: Double = 1, artID: String = "", art: String? = nil, after: MediaTrack? = nil) -> MediaTrack?? {
+        let j = #"{"app":"com.x","artID":"\#(artID)","artist":"Canal","at":\#(now.timeIntervalSince1970 + at),"can":["next"],"duration":100,"elapsed":10,"playing":\#(playing),"rate":\#(rate),"title":"\#(title)""#
+            + (art.map { #","art":"\#($0)""# } ?? "") + "}"
+        return MediaTrack.parse(Data(j.utf8), after: after, now: now, name: { _ in "Equis" })
+    }
+    let t = read("Video", at: -20, artID: "1", art: dot)!!
+    check(t.detail == "Canal · Equis" && t.next && !t.previous && t.art != nil, "título, canal, app y controles")
+    check(t.position(now: now) == 30 && t.position(now: now.addingTimeInterval(500)) == 100, "avanza sola y no pasa del final")
+    check(read("Video", at: -20, rate: 2)!!.position(now: now) == 50, "a doble velocidad")
+    check(read("Video", artID: "1", after: t)!!.art === t.art && read("Otro", artID: "", after: t)!!.art == nil && read("Otro", artID: "2", after: t)!!.art == nil, "la carátula vieja no se queda en lo nuevo")
+    let paused = read("Video", playing: false, at: -5000, after: t)!!
+    check(paused.position(now: now.addingTimeInterval(60)) == 10, "en pausa no avanza")
+    check(paused.isCurrent(now: now.addingTimeInterval(60)) && !paused.isCurrent(now: now.addingTimeInterval(700)), "en pausa se queda un rato")
+    check(!read("Video", playing: false, at: -5000)!!.isCurrent(now: now), "lo que ya llevaba horas en pausa no sale")
+    check(read("Video", playing: false, after: paused)!!.pausedAt == paused.pausedAt, "la pausa cuenta desde que empezó")
+    if case .some(.none) = read("") {} else { check(false, "sin título no suena nada") }
+    check(MediaTrack.parse(Data("basura".utf8), after: nil) == nil, "una línea rota se ignora")
+    check([fmtClock(187), fmtClock(3729), fmtClock(-1), fmtClock(.infinity)] == ["3:07", "1:02:09", "0:00", "99:59:59"], "minutos y horas")
+}
+
+@MainActor func videoTests() {
+    func id(_ s: String) -> String? { YouTubeVideo(s)?.id }
+    check(id("https://www.youtube.com/watch?v=MAPav5vnnu8&list=PLx&t=9s") == "MAPav5vnnu8" && id("https://youtube.com/shorts/MAPav5vnnu8") == "MAPav5vnnu8" && id("https://www.youtube.com/live/MAPav5vnnu8?x=1") == "MAPav5vnnu8", "el video de una pestaña")
+    for bad in ["https://www.youtube.com/", "https://www.youtube.com/watch?v=corto", "https://www.youtube.com/watch?v=MAPav5vnnu8'", "https://youtube.com.evil.io/watch?v=MAPav5vnnu8", "https://a@www.youtube.com/watch?v=MAPav5vnnu8", "http://www.youtube.com/watch?v=MAPav5vnnu8", "javascript:alert(1)", ""] {
+        check(YouTubeVideo(bad) == nil, "no vale: \(bad)")
+    }
+    check(YouTubeVideo("https://www.youtube.com/watch?v=MAPav5vnnu8&list=PLx&t=9s")!.at(146.7).absoluteString == "https://www.youtube.com/watch?v=MAPav5vnnu8&list=PLx&t=146s", "vuelve al mismo segundo y a su lista")
+    func read(_ status: Int32, _ s: String) -> BrowserTabs.Found { BrowserTabs.read((status, Data(s.utf8))) }
+    check(read(0, #"{"url":"https://www.youtube.com/watch?v=MAPav5vnnu8"}"#) == .video(YouTubeVideo("https://www.youtube.com/watch?v=MAPav5vnnu8")!), "la respuesta del navegador")
+    if case .problem(let p) = read(1, "execution error: Error: Not authorized to send Apple events (-1743)") { check(p.contains("Automatización"), "sin permiso dice dónde darlo") } else { check(false, "sin permiso no hay video") }
+    for (s, j) in [(Int32(0), #"{"url":null}"#), (0, "{}"), (1, "otro error"), (0, "basura")] { if case .video = read(s, j) { check(false, "sin video: \(j)") } }
+    check(read(0, #"{"url":null}"#) == .other, "si no es YouTube, se enseña la canción")
+    let small = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), notch: CGSize(width: 185, height: 32), barHeight: 32), tiny = IslandGeometry(screen: CGRect(x: -800, y: 100, width: 800, height: 400), notch: .zero, barHeight: 26)
+    for g in [small, tiny] { for s in HangingSize.allCases { for c in [IslandVideo.content(s, g), IslandMusic.content(s, g)] {
+        let f = HangingPanel.frame(c, g)
+        check(g.screen.contains(f) && f.maxY == g.screen.maxY - g.barHeight + HangingPanel.neck && abs(f.midX - g.screen.midX) <= 1, "cuelga de la isla y cabe: \(s) \(f)")
+    } } }
+    let v = HangingSize.allCases.map { IslandVideo.content($0, small) }, m = HangingSize.allCases.map { IslandMusic.content($0, small).height }
+    check(v[0].width < v[1].width && v[1].width < v[2].width && v[0].height >= 200 && m[0] < m[1] && m[1] < m[2] && HangingSize.allCases.map(\.letter) == ["P", "M", "G"], "tres tamaños")
+    check(IslandMusic.fitting(.large, small) == .large && IslandMusic.fitting(.large, tiny) == .medium && IslandMusic.fitting(.small, tiny) == .small, "la carátula grande solo donde cabe")
+    let was = UserDefaults.standard.string(forKey: "islandVideoSize")
+    UserDefaults.standard.removeObject(forKey: "islandVideoSize"); check(HangingSize.saved == .small, "de entrada, pequeño")
+    HangingSize.saved = .large; check(HangingSize.saved == .large, "y recuerda el elegido")
+    UserDefaults.standard.set(was, forKey: "islandVideoSize")
+    check([MediaProgress.second(50, 200, 180), MediaProgress.second(-5, 200, 180), MediaProgress.second(900, 200, 180), MediaProgress.second(1, 0, 180)] == [45, 0, 180, 0], "mover el avance")
+}
+
+/// The real reader: it starts inside the system's perl, and ends when nobody listens.
+@MainActor func readerTest() {
+    guard let lib = ProcessInfo.processInfo.environment["MACMAN_MEDIA"] else { return check(false, "falta la biblioteca de lo que suena") }
+    func alive() -> Bool { Subprocess.run(["/usr/bin/pgrep", "-f", lib], timeout: 5)?.status == 0 }
+    let n = NowPlaying(library: lib)
+    n.run(true); RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+    check(alive(), "el lector arranca y se queda")
+    print("Suena ahora: " + (n.track.map { "sí (\($0.app), \($0.playing ? "en marcha" : "en pausa"), carátula \($0.art == nil ? "no" : "sí"))" } ?? "nada"))
+    n.run(false); RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    check(!alive() && n.track == nil, "y se cierra al apagarlo")
+}
+
 /// What the assistant may ask for is what the app understands.
 func proposalTests() {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path
@@ -638,6 +732,42 @@ func tabTests() {
     shot("15d-abierta", notch: notch, .expanded)
     m.page = .sessions; shot("15e-todas", notch: notch, .expanded); m.page = .main
     m.sessions = before; m.done = [:]
+    let art = NSImage(size: CGSize(width: 160, height: 90), flipped: false) { r in NSGradient(starting: .systemPink, ending: .systemIndigo)!.draw(in: r, angle: 45); return true }
+    m.media = MediaTrack(title: "Un título bastante largo de un video de YouTube que no cabe entero en la tarjeta", artist: "Un canal", duration: 1180, elapsed: 786, app: "Brave Browser", next: true, art: art)
+    shot("18a-suena", notch: notch, .compact); shot("18b-suena-6k", notch: .zero, .compact); shot("18c-suena-abierta", notch: notch, .expanded)
+    m.prefs.left = []; m.prefs.right = []; shot("18d-solo-lo-que-suena", notch: .zero, .compact)
+    m.prefs = IslandPrefs(); m.prefs.enabled = true
+    m.media = MediaTrack(title: "Radio en directo", artist: "", playing: false, app: "Spotify"); shot("18e-pausa-sin-caratula", notch: notch, .expanded)
+    m.media?.bundle = "com.brave.Browser"; m.media?.app = "Brave Browser"; shot("19a-boton-video", notch: notch, .expanded)
+    func videoShot(_ name: String, _ size: HangingSize, _ failed: String? = nil) {
+        let s = IslandSurface(notch: notch, bar: 32, mode: .compact, c), v = IslandVideo.shared, g = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), notch: notch, barHeight: 32), f = HangingPanel.frame(IslandVideo.content(size, g), g)
+        v.pretend("Por Qué Lego es TAN Caro", app: "Brave Browser", on: s, failed: failed, size: size)
+        let all = ZStack(alignment: .top) {
+            VideoPanelView(video: v).frame(width: f.width, height: f.height).padding(.top, 32 - HangingPanel.neck)
+            IslandRoot(surface: s, model: m, controller: c, store: store).frame(width: s.size.width, height: 32)
+        }.frame(width: 820, height: 540, alignment: .top).background(Color(white: 0.55))
+        let r = ImageRenderer(content: all); r.scale = 1
+        if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + name + ".png")) }
+        v.pretend("", app: "", on: nil)
+    }
+    func musicShot(_ name: String, _ size: HangingSize, _ t: MediaTrack) {
+        let s = IslandSurface(notch: notch, bar: 32, mode: .compact, c), p = IslandMusic.shared
+        let g = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), notch: notch, barHeight: 32), f = HangingPanel.frame(IslandMusic.content(size, g), g)
+        // the test's island has no screen: whatever the size, it is drawn
+        p.pretend(t, on: s, size: size)
+        let all = ZStack(alignment: .top) {
+            MusicPanelView(music: p, forced: size).frame(width: f.width, height: f.height).padding(.top, 32 - HangingPanel.neck)
+            IslandRoot(surface: s, model: m, controller: c, store: store).frame(width: s.size.width, height: 32)
+        }.frame(width: 560, height: 32 + f.height + 10, alignment: .top).background(Color(white: 0.55))
+        let r = ImageRenderer(content: all); r.scale = 2
+        if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + name + ".png")) }
+        p.pretend(nil, on: nil)
+    }
+    var song = MediaTrack(title: "Una canción con un nombre bastante largo para la prueba", artist: "Una banda", album: "Su mejor disco", duration: 214, elapsed: 83, playing: true, app: "Spotify", next: true, previous: true, seek: true, artID: "1", art: art)
+    musicShot("20a-musica-pequena", .small, song); musicShot("20b-musica-mediana", .medium, song); musicShot("20c-musica-grande", .large, song)
+    song.playing = false; song.art = nil; musicShot("20d-musica-pausa-sin-caratula", .small, song)
+    videoShot("19b-video-pequeno", .small); videoShot("19c-video-grande", .large); videoShot("19d-video-no-se-puede", .medium, "YouTube no deja ver este video fuera de su página")
+    m.media = nil
     m.prefs = IslandProfile.coding.preset; shot("14-programar-abierta", notch: notch, .expanded)
     m.prefs = IslandPrefs(); m.prefs.enabled = true
     m.awakeUntil = nil
@@ -793,6 +923,21 @@ func tabTests() {
     c.surfaces.forEach { $0.panel?.orderOut(nil) }
 }
 
+func reportTests() {
+    let t = Diagnostics.clean("/Users/gema/Library/x por gema en /Users/gema", home: "/Users/gema", user: "gema")
+    check(t == "~/Library/x por <user> en ~", "el diagnóstico no lleva la carpeta ni el nombre: \(t)")
+    check(chatDeniedTools.allSatisfy { toolLabels[$0] != nil }, "cada acción vetada en el chat tiene su texto")
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var sizes: [Int?] = []
+    Task.detached {
+        let bytes = { (n: Int) in AsyncStream<UInt8> { c in (0..<n).forEach { _ in c.yield(1) }; c.finish() } }
+        for (n, partial) in [(10, false), (11, false), (11, true)] { sizes.append(try? await LogoCache.read(bytes(n), limit: 10, partial: partial)?.count) }
+        done.signal()
+    }
+    done.wait()
+    check(sizes == [10, nil, 10], "un logo no pasa de su tamaño máximo: \(sizes)")
+}
+
 if CommandLine.arguments.dropFirst().first == "--sleep" { sleep(5); exit(0) }
 if CommandLine.arguments.dropFirst().first == "--window" {
     MainActor.assumeIsolated {
@@ -803,13 +948,15 @@ if CommandLine.arguments.dropFirst().first == "--window" {
     }
     exit(0)
 }
-summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); textTests(); sessionTests(); trendTests(); prefsTests()
+summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); mediaTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); englishTests(); placeTests(); textTests(); sessionTests(); trendTests(); prefsTests(); reportTests()
 MainActor.assumeIsolated {
     _ = NSApplication.shared
     sizeTests()
+    videoTests()
     countTests()
     sessionProposalTests()
     livePasses()
+    readerTest()
     windowTest()
     raiseTest()
     if CommandLine.arguments.count > 1 { pictures(CommandLine.arguments[1]); settingsPictures(CommandLine.arguments[1]) }

@@ -20,6 +20,7 @@ BIN = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(BIN)
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 sys.path.insert(0, BIN)
+from i18n import T  # noqa: E402
 import agents  # noqa: E402  (same folder; -I keeps the script dir off sys.path)
 import procmem  # noqa: E402
 import sysinfo  # noqa: E402
@@ -38,7 +39,7 @@ agents). Use it to answer questions about why the Mac is slow, memory/swap/disk,
 AI sessions use resources, AI spend and usage per account/project/model, crashes and reboots,
 and what to optimize. Start with mac_health and list_agents for "what is happening now";
 metrics_history and recent_alerts for "what happened"; recommendations for "what should I do".
-Actions (stop_process, clean_regenerable) change the machine: describe them first and only
+Actions (stop_process, pause_process, resume_process, clean_regenerable) change the machine: describe them first and only
 confirm after the user explicitly agrees. Never stop a live Claude Code session's own process.
 Answer the user in their language (usually Spanish)."""
 
@@ -270,15 +271,15 @@ def stop_from_app(pid, start=None):
     info = t_process_info({"pid": pid}) if now else {}
     name = os.path.basename(info["executable"]) if info.get("executable") else None
     if not name or (start and " ".join(start.split()) != now):
-        return {"ok": False, "error": "Ese programa ya terminó", "still_running": False, "name": name}
+        return {"ok": False, "error": T("Ese programa ya terminó"), "still_running": False, "name": name}
     res = t_stop_process({"pid": pid, "reason": "desktop app"}, trusted=True)
     if res.get("refused") or res.get("error"):
-        why = {"system": "Es un proceso de macOS: Macman no lo detiene",
-               "user": "Es de otro usuario del Mac: Macman no lo detiene",
-               "session": "Es una sesión de Claude Code abierta: ciérrala desde Sesiones de IA o con /exit",
-               }.get(res.get("code"), "Ese programa ya terminó")
+        why = {"system": T("Es un proceso de macOS: Macman no lo detiene"),
+               "user": T("Es de otro usuario del Mac: Macman no lo detiene"),
+               "session": T("Es una sesión de Claude Code abierta: ciérrala desde Sesiones de IA o con /exit"),
+               }.get(res.get("code"), T("Ese programa ya terminó"))
         return {"ok": False, "error": why, "still_running": bool(res.get("refused")), "name": name}
-    return {"ok": bool(res["sent_sigterm"]), "error": None if res["sent_sigterm"] else "Ese programa ya terminó",
+    return {"ok": bool(res["sent_sigterm"]), "error": None if res["sent_sigterm"] else T("Ese programa ya terminó"),
             "still_running": bool(res["still_running_after_2s"]), "name": name}
 
 
@@ -315,6 +316,40 @@ def t_stop_process(args, trusted=False):
     agents.log("MCP stop_process %s reason=%s" % (" ".join(map(str, done)), str(args.get("reason", ""))[:200]))
     return {"sent_sigterm": done, "still_running_after_2s": alive,
             "note": "still-running processes may be finishing work (e.g. Sidekiq waits for jobs)" if alive else None}
+
+
+UNDONE = "it resumes by itself: about 2 minutes after memory is back to normal, or after %d minutes at most"
+
+
+def t_pause_process(args):
+    import guard
+    c, pid = guard.conf(), int(args["pid"])
+    item, no = guard.pausable(pid, c)
+    if not item:
+        return {"refused": no}
+    key = ("pause", pid, _proc_start(pid), item["key"])
+    if not args.get("confirm"):
+        return {"would_pause": {k: item[k] for k in ("name", "pids", "mb")}, "how": "SIGSTOP: frozen, nothing is lost; "
+                + UNDONE % (c["max_s"] // 60), "confirm_token": _issue(key),
+                "next": "show this to the user; only after they agree, call again with confirm: true and this confirm_token"}
+    if not _redeem(args.get("confirm_token"), key):
+        return {"refused": "missing, used or expired confirm_token: call without confirm first and ask the user"}
+    res = guard.pause_one(pid, c, "MCP")
+    return res if "refused" in res else dict(res, note=UNDONE % (c["max_s"] // 60))
+
+
+def t_resume_process(args):
+    import guard
+    paused = guard.status(guard.conf())["paused"]
+    if not paused:
+        return {"paused": [], "note": "nothing is paused"}
+    key = ("resume",)
+    if not args.get("confirm"):
+        return {"would_resume": paused, "confirm_token": _issue(key),
+                "next": "show this to the user; only after they agree, call again with confirm: true and this confirm_token"}
+    if not _redeem(args.get("confirm_token"), key):
+        return {"refused": "missing, used or expired confirm_token: call without confirm first and ask the user"}
+    return guard.resume_all("MCP")
 
 
 CATEGORIES = ["caches", "xcode", "pkg", "builds", "deps", "installers", "all-safe"]
@@ -389,6 +424,15 @@ TOOLS = {
                       "confirm": {"type": "boolean", "description": "true only after the user agreed"},
                       "confirm_token": {"type": "string", "description": "the token returned by the preview call"}},
                      {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False}, ["pid"]),
+    "pause_process": (t_pause_process, "Freeze (SIGSTOP) a heavy process to relieve memory without closing it: builds, sleeping AI sessions' servers, orphans or the apps the user listed. Only what the user's memory guard may touch, and it resumes by itself. Two-step: without confirm it only shows what would be paused and returns a confirm_token. Only confirm after the user explicitly agrees.",
+                      {"pid": {"type": "integer"},
+                       "confirm": {"type": "boolean", "description": "true only after the user agreed"},
+                       "confirm_token": {"type": "string", "description": "the token returned by the preview call"}},
+                      {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}, ["pid"]),
+    "resume_process": (t_resume_process, "Resume everything Macman has paused (by its memory guard or by pause_process). Two-step, like pause_process.",
+                       {"confirm": {"type": "boolean", "description": "true only after the user agreed"},
+                        "confirm_token": {"type": "string", "description": "the token returned by the preview call"}},
+                       {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}, []),
     "clean_regenerable": (t_clean_regenerable, "Delete only files their tools regenerate: caches (app caches), xcode (DerivedData, DeviceSupport), pkg (npm/pnpm/yarn/bun/gradle/brew caches), builds (.turbo, stale .next/android builds), deps (node_modules/Pods untouched 30+ days), installers (.dmg/.pkg in Downloads), all-safe (all but deps). dry_run defaults to true and returns a confirm_token; the real run needs dry_run false plus that token, only after the user agrees.",
                           {"categories": {"type": "array", "items": {"type": "string", "enum": CATEGORIES}},
                            "dry_run": {"type": "boolean", "description": "default true"},
@@ -419,12 +463,13 @@ ISLAND = {
               "description": "five single emoji: little used, fine, very used, worrying, at the limit. Any theme (animals, hearts, weather…)"},
     "panel": _list(["memory", "cpu", "disk", "swap", "network", "battery", "account", "topApp", "spend", "uptime"], 4,
                    "figures of the open island, in order. account = AI account with most room left, topApp = app using most memory, spend = AI spend in 5 h"),
-    "tools": _list(["scan", "dictate", "ask", "awake", "clean", "ports", "closeIdle", "power"], 7,
+    "tools": _list(["scan", "dictate", "ask", "awake", "clean", "closeIdle", "power"], 7,
                    "buttons of the open island, in order. scan = look for what to improve on this Mac, awake = keep the Mac awake for a while, closeIdle = close sleeping AI sessions, power = sleep/restart/shut down"),
     "screen": {"type": "string", "enum": ["all", "notch", "main"], "description": "displays that show it"},
     "always_visible": {"type": "boolean", "description": "false: only when something happens"},
     "open_on_hover": {"type": "boolean", "description": "false: only a click opens it"},
     "in_fullscreen": {"type": "boolean"},
+    "now_playing": {"type": "boolean", "description": "show the song or video that is playing (Spotify, YouTube…), with its controls"},
     "notify_waiting": {"type": "boolean", "description": "tell when an AI session waits for the user"},
     "notify_finished": {"type": "boolean", "description": "tell when an AI session ends a long task"},
     "notify_alerts": {"type": "boolean", "description": "show the Mac's warnings in the island"},
@@ -453,7 +498,7 @@ def t_propose_island(args):
                 and spec.get("minItems", 0) <= len(v) <= spec["maxItems"] and (values is None or len(set(v)) == len(v))
         if not ok:
             raise ValueError("%s is not valid: %s" % (k, json.dumps(spec, ensure_ascii=False)))
-    return {"status": "proposed, NOT applied yet", "next": "the app is showing this change with an «Aplicar» button; tell the user to press it"}
+    return {"status": "proposed, NOT applied yet", "next": "the app is showing this change with an «%s» button; tell the user to press it" % T("Aplicar")}
 
 
 def t_propose_sessions(args):

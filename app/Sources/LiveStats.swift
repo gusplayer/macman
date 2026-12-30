@@ -240,7 +240,7 @@ enum SystemReads {
 /// A measure as a face: its level says if something is wrong, its load how much it is used.
 struct Mood: Equatable {
     static let faces = ["😌", "🙂", "😅", "😟", "🥵"]        // the user can choose others
-    static let words = ["poco usado", "bien", "muy usado", "preocupa", "al límite"]
+    static let words = [L("poco usado"), L("bien"), L("muy usado"), L("preocupa"), L("al límite")]
     let face: String, words: String
 
     init(_ level: Level, load: Double, faces: [String] = Mood.faces) {

@@ -20,6 +20,7 @@ final class Router: ObservableObject {
     @Published var adoptVoice = false           // the chat takes over what was asked with the voice
     @Published var triggerClean = false
     @Published var showReport = false
+    @Published var exploreTab = ExploreTab.projects     // what "Proyectos y datos" shows
     @Published var showAlerts = false
     @Published var pendingQuit = false          // confirm closing the app that uses most memory
     @Published var focusedAlert: Double?        // ts of the alert to show expanded in the alert center
@@ -64,22 +65,22 @@ enum AlertCategory: String, CaseIterable {
     }
 
     var actions: [UNNotificationAction] {
-        let details = UNNotificationAction(identifier: "details", title: "Ver detalles", options: [.foreground])
-        let ask = UNNotificationAction(identifier: "ask", title: "Preguntar por qué", options: [.foreground])
+        let details = UNNotificationAction(identifier: "details", title: L("Ver detalles"), options: [.foreground])
+        let ask = UNNotificationAction(identifier: "ask", title: L("Preguntar por qué"), options: [.foreground])
         switch self {
         case .memory:
-            return [details, UNNotificationAction(identifier: "quit-top", title: "Cerrar la app que más usa…", options: [.foreground]),
-                    UNNotificationAction(identifier: "close-idle", title: "Cerrar sesiones dormidas", options: [.foreground])]
+            return [details, UNNotificationAction(identifier: "quit-top", title: L("Cerrar la app que más usa…"), options: [.foreground]),
+                    UNNotificationAction(identifier: "close-idle", title: L("Cerrar sesiones dormidas"), options: [.foreground])]
         case .disk:
-            return [details, UNNotificationAction(identifier: "free-space", title: "Liberar espacio", options: [.foreground])]
+            return [details, UNNotificationAction(identifier: "free-space", title: L("Liberar espacio"), options: [.foreground])]
         case .limit:
-            return [UNNotificationAction(identifier: "open", title: "Ver cuentas", options: [.foreground]), ask]
+            return [UNNotificationAction(identifier: "open", title: L("Ver cuentas"), options: [.foreground]), ask]
         case .cpu:
-            return [details, UNNotificationAction(identifier: "stop", title: "Detener…", options: [.foreground])]
+            return [details, UNNotificationAction(identifier: "stop", title: L("Detener…"), options: [.foreground])]
         case .crash:
             return [details, ask]
         case .care:
-            return [UNNotificationAction(identifier: "report", title: "Ver informe", options: [.foreground])]
+            return [UNNotificationAction(identifier: "report", title: L("Ver informe"), options: [.foreground])]
         case .general:
             return [details]
         }
@@ -243,6 +244,8 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
         // and when notifications are off the island is the only voice left.
         let island = !a.quiet && !a.isResolved && (a.level == "warn" || (a.level == "critical" && denied)) && IslandController.shared.showsAlerts
         if island { IslandController.shared.alert(a) }
+        // no notifications and no island: the plain banner the watchman uses when the app is closed
+        if denied && !island && !a.quiet && !a.isResolved && a.level != "info" { plainBanner(a.title, a.message) }
         switch a.quiet || island || (a.level == "warn" && IslandController.shared.hushed) ? "info" : a.level {
         case "critical":
             c.sound = .defaultCritical
@@ -258,6 +261,14 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
         c.userInfo = info
         // same identifier per topic: the new one replaces the old instead of piling up
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "mac-care." + a.topic, content: c, trigger: nil))
+    }
+
+    /// `osascript` shows it under its own permission. The texts travel as arguments, never inside the script.
+    private func plainBanner(_ title: String, _ text: String) {
+        DispatchQueue.global(qos: .utility).async {
+            _ = Subprocess.run(["/usr/bin/osascript", "-e", "on run a", "-e",
+                                "display notification (item 2 of a) with title \"Macman\" subtitle (item 1 of a)", "-e", "end run", title, text], timeout: 10)
+        }
     }
 
     /// "Silenciar 24 h": the watchman keeps the topic's non-critical alerts in the history only.
@@ -319,14 +330,14 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
             router.open(.space)
             router.triggerClean = true
         case "ask":
-            router.pendingQuestion = "Recibí este aviso de Macman: «\(title). \(message)». ¿Por qué pasa y qué me recomiendas hacer?"
+            router.pendingQuestion = L("Recibí este aviso de Macman: «\(title). \(message)». ¿Por qué pasa y qué me recomiendas hacer?")
             router.openRequest += 1
             router.showChat = true
         case "stop":   // never kill from the banner: open the app and confirm with the process name
             if let pid {
                 router.open(.performance)
                 let name = message.components(separatedBy: " lleva").first ?? ""
-                router.pendingStop = (pid, name.isEmpty ? "proceso \(pid)" : name, start)
+                router.pendingStop = (pid, name.isEmpty ? L("proceso \(pid)") : name, start)
             }
         case "open":
             router.open(cat.section)
@@ -404,7 +415,7 @@ struct AlertsSheet: View {
                     Image(systemName: a.isResolved ? "checkmark.circle" : a.category.icon)
                         .foregroundStyle(a.uiLevel.color)
                         .frame(width: 18)
-                        .accessibilityLabel(a.isResolved ? "resuelto" : ["aviso menor", "aviso", "crítico"][a.uiLevel.rawValue])
+                        .accessibilityLabel(a.isResolved ? L("resuelto") : [L("aviso menor"), L("aviso"), L("crítico")][a.uiLevel.rawValue])
                     VStack(alignment: .leading, spacing: 2) {
                         Text(a.title).font(.callout.weight(current ? .semibold : .medium))
                         if !open {
@@ -440,6 +451,7 @@ struct AlertsSheet: View {
                 Button("Cerrar sesiones dormidas") { dismiss(); router.showCloseIdle = true }
             case .disk:
                 Button("Liberar espacio") { dismiss(); router.open(.space); router.triggerClean = true }
+                EmptyQuarantineButton()
             case .cpu:
                 Button("Ver procesos") { dismiss(); router.open(.performance) }
             case .limit:
@@ -451,7 +463,7 @@ struct AlertsSheet: View {
             }
             Button("Preguntar por qué") {
                 dismiss()
-                router.pendingQuestion = "Recibí este aviso de Macman: «\(a.title). \(a.message)». ¿Por qué pasa y qué me recomiendas hacer?"
+                router.pendingQuestion = L("Recibí este aviso de Macman: «\(a.title). \(a.message)». ¿Por qué pasa y qué me recomiendas hacer?")
                 router.showChat = true
             }
             Spacer()
@@ -554,7 +566,7 @@ struct CloseIdleSheet: View {
                     Task {
                         let data = await Task.detached { Store.run(root, ["close-idle"] + pids.map(String.init)) }.value
                         let closed = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["closed"] as? [Any])?.count ?? 0
-                        result = Store.errorMessage(data).map { "No se pudieron cerrar: \($0)" } ?? "Se cerraron \(closed) sesiones."
+                        result = Store.errorMessage(data).map { L("No se pudieron cerrar: \($0)") } ?? L("Se cerraron \(closed) sesiones.")
                         working = false
                         selected = []
                         store.refreshFull()

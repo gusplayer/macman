@@ -11,14 +11,10 @@ Rough order of priority. Open an issue if you want to work on something.
 
 ## Next
 
-- **English interface.** All text is in Spanish and written directly in the code. It needs to move to a
-  string catalog, and spoken orders need an English parser.
-- **Accessibility.** VoiceOver labels, and states that do not depend only on color.
-- A "copy diagnostics" button, to report problems without telemetry.
-- Rotation of logs and saved state.
+- **Accessibility.** The island has VoiceOver labels; the main window still needs a review, and some states
+  depend only on color.
 - Show the watchman under Macman's name in Login Items, instead of "bash" (`SMAppService`).
-- A test that opens the real app.
-- Read transcripts incrementally, and reuse cached sizes for worktrees.
+- Use the memory compressor as a signal for the guard.
 
 ## Ideas
 

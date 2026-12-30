@@ -41,10 +41,10 @@ enum TextInserter {
     /// `expected` is the app that was in front when dictation started.
     @MainActor static func insert(_ raw: String, expected: pid_t, paste: Bool = false) async -> Outcome {
         let text = sanitize(raw) + (raw.hasSuffix(" ") ? " " : "")
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return .blocked("No se entendió nada.") }
-        guard CGPreflightPostEventAccess() else { return .blocked("Falta el permiso de Accesibilidad.") }
-        guard !IsSecureEventInputEnabled() else { return .blocked("Hay un campo de contraseña activo: no escribo ahí.") }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == expected else { return .blocked("Cambiaste de app mientras dictabas.") }
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return .blocked(L("No se entendió nada.")) }
+        guard CGPreflightPostEventAccess() else { return .blocked(L("Falta el permiso de Accesibilidad.")) }
+        guard !IsSecureEventInputEnabled() else { return .blocked(L("Hay un campo de contraseña activo: no escribo ahí.")) }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == expected else { return .blocked(L("Cambiaste de app mientras dictabas.")) }
         if paste, await self.paste(text) { return .pasted }
         for piece in chunks(text) {
             events(piece).forEach { $0.post(tap: .cgSessionEventTap) }
@@ -74,17 +74,17 @@ enum TextInserter {
     /// Types a task in a session, and presses Return if asked to. It is looked at before and after
     /// typing: anywhere else, those keys would do something.
     @MainActor static func deliver(_ d: DictationDelivery) async -> DictationDelivered {
-        guard !d.title.isEmpty, !d.text.isEmpty, d.text.count <= 4000 else { return .init(delivered: false, why: "No hay nada que enviar.") }
+        guard !d.title.isEmpty, !d.text.isEmpty, d.text.count <= 4000 else { return .init(delivered: false, why: L("No hay nada que enviar.")) }
         func there() -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == d.app && isTab(windowTitle(d.app), d.title) }
         let end = Date().addingTimeInterval(3)
         while !there() {
-            guard Date() < end else { return .init(delivered: false, why: "No pude comprobar que su pestaña esté delante.") }
+            guard Date() < end else { return .init(delivered: false, why: L("No pude comprobar que su pestaña esté delante.")) }
             try? await Task.sleep(for: .milliseconds(100))
         }
         if case .blocked(let why) = await insert(d.text, expected: d.app) { return .init(delivered: false, why: why) }
         guard d.submit else { return .init(delivered: true) }
         try? await Task.sleep(for: .milliseconds(350))      // Return in the same burst is taken for part of a paste
-        guard there() else { return .init(delivered: false, why: "Cambiaste de pestaña: quedó escrito, sin enviar.") }
+        guard there() else { return .init(delivered: false, why: L("Cambiaste de pestaña: quedó escrito, sin enviar.")) }
         let source = CGEventSource(stateID: .privateState)
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Return), keyDown: down)

@@ -11,6 +11,7 @@ cd macman
 tests/run.sh             # engine: shell syntax and Python unit tests
 tools/fetch-sparkle.sh   # needed once, before the Swift tests
 tests/app/run.sh         # app: compiles and runs the Swift tests
+app/build.sh --no-install && tests/app/smoke.sh   # opens the built app in isolation for a few seconds
 app/build.sh --dev       # the app runs the engine straight from this folder
 ```
 
@@ -45,8 +46,15 @@ These protect people's data, so please keep them.
 
 ## Style
 
-- Code and comments in English. The interface is in Spanish today; use plain words, no jargon on
-  buttons, and keep technical detail one step away.
+- Code and comments in English. In the interface use plain words, no jargon on buttons, and keep
+  technical detail one step away.
+- The interface is in Spanish and English. The Spanish text in the code is the key, so a new text needs both:
+  - **App:** `Text("…")` and other SwiftUI literals as they are, any other string as `L("…")`. The English goes
+    in `app/Resources/en.lproj/Localizable.strings`.
+  - **Python:** `T("…") % data`, never an f-string inside. The English goes in `bin/lang/en.json`.
+  - **Shell:** `T "español" "english"`.
+  - Values the code compares (`"trabajando"`, a finding's category) stay in Spanish and are translated where
+    they are shown. The tests fail if a translation is missing, left over, or takes different data.
 - Shell scripts run on the bash 3.2 that ships with macOS (no associative arrays).
 - Python uses only the standard library. It runs on the bundled 3.12 and must also run on the system's
   3.9, which the tests use.

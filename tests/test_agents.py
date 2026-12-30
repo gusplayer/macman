@@ -72,6 +72,18 @@ class Pricing(unittest.TestCase):
         self.assertEqual(p["input"], agents.price_for("claude-opus-5-6")["input"])     # the newest Opus, not a prefix
 
 
+    def test_fast_mode_and_long_prompts_have_their_own_price(self):
+        mill = [1_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000, 1]
+        for model, usage, usd in (
+                ("claude-opus-5-5", {"speed": "fast"}, 8 + 40 + 0.40 + 10 + 16),
+                ("claude-opus-5-5", {"speed": "standard"}, 4 + 20 + 0.20 + 5 + 8),
+                ("claude-haiku-5-5", {"input_tokens": 1, "cache_read_input_tokens": 100_000}, 0.5 + 2.5 + 0.05 + 0.625 + 1),
+                ("claude-haiku-5-5", {"input_tokens": 100_000}, 0.1 + 0.5 + 0.01 + 0.125 + 0.2),
+                ("claude-opus-5-6", {"input_tokens": 900_000}, 4 + 20 + 0.20 + 5 + 8)):
+            self.assertAlmostEqual(agents.cost(mill, agents.price_key(model, usage)), usd, msg=model)
+        self.assertTrue(agents.price_for("claude-sonnet-5-6#fast")["estimated"])       # no listed price
+
+
 class Index(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -93,6 +105,27 @@ class Index(unittest.TestCase):
         index = agents.load_index()
         self.assertEqual({e["session"] for e in index.values()}, {"SID"})
         self.assertEqual(agents.session_usage(index, "SID")["tokens"], 7)
+
+    def test_messages_copied_by_a_resumed_session_are_paid_once(self):
+        ts, folder = "2026-12-28T10:00:00Z", os.path.join(self.cfg, "projects", "p")
+        msg = lambda i, n: assistant(i, "claude-opus-5-6", ts, output_tokens=n)
+        first = write_jsonl(os.path.join(folder, "OLD.jsonl"), [msg("a", 1), msg("b", 2)])
+        time.sleep(0.02)        # the older one keeps them, whatever its name
+        write_jsonl(os.path.join(folder, "NEW.jsonl"), [msg("a", 1), msg("b", 2), msg("c", 4)])
+        tokens = lambda: {s: agents.session_usage(agents.load_index(), s)["tokens"] for s in ("OLD", "NEW")}
+        self.assertEqual(tokens(), {"OLD": 3, "NEW": 4})
+        self.assertEqual(tokens(), {"OLD": 3, "NEW": 4})        # from the cache too
+        os.remove(first)
+        self.assertEqual(tokens(), {"OLD": 0, "NEW": 7})        # nobody else has them now
+
+    def test_fast_messages_stay_under_their_model(self):
+        p = os.path.join(self.cfg, "projects", "p", "S.jsonl")
+        ts = dt.datetime.now(dt.timezone.utc).isoformat()
+        write_jsonl(p, [assistant("a", "claude-opus-5-5", ts, output_tokens=1_000_000, speed="fast"),
+                        assistant("b", "claude-opus-5-5", ts, output_tokens=1_000_000)])
+        data = agents.usage_data(1, agents.load_index())
+        self.assertEqual({m: round(r["usd"], 2) for m, r in data["by_model"].items()}, {"claude-opus-5-5": 60.0})
+        self.assertEqual(agents.session_usage(agents.load_index(), "S")["model"], "claude-opus-5-5")
 
     def test_cache_is_written_only_when_something_changed(self):
         p = write_jsonl(os.path.join(self.cfg, "projects", "p", "S.jsonl"), [assistant("a", "claude-opus-5-6", "2026-12-28T10:00:00Z", output_tokens=1)])
@@ -218,6 +251,12 @@ class Helpers(unittest.TestCase):
     def test_process_labels(self):
         self.assertEqual(agents.process_label("node", "node /x/node_modules/next/dist/bin/next dev"), "node · next dev")
         self.assertEqual(agents.process_label("postgres", "postgres -D /data"), "postgres")
+
+    def test_names_of_processes_that_write_a_title(self):
+        for comm, name in [("puma 7.2.3 (tcp://0.0.0.0:3020) [api]", "puma 7.2.3"), ("npm exec @playwright/mcp@latest", "npm exec"),
+                           ("claude bg-spare", "claude bg-spare"), ("claude", "claude"), ("/Users/x/.local/bin/claude", "claude"),
+                           ("/Applications/My App.app/Contents/MacOS/My App", "My App"), ("./bin/tool", "tool")]:
+            self.assertEqual(agents.comm_name(comm), name)
 
 
 if __name__ == "__main__":

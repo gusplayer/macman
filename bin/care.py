@@ -22,6 +22,7 @@ import time
 BIN = os.path.dirname(os.path.realpath(__file__))
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 sys.path.insert(0, BIN)
+from i18n import T  # noqa: E402
 import agents  # noqa: E402
 import explore  # noqa: E402
 import mcp_server as mcp  # noqa: E402
@@ -65,7 +66,7 @@ def run_care(clean=True):
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        return {"error": "ya hay una revisión de Smart Care en marcha"}
+        return {"error": T("ya hay una revisión de Smart Care en marcha")}
     try:
         open(os.path.join(agents.STATE, "care-attempt"), "w").close()   # the watchman won't retry for a week
         return _run_care(clean)
@@ -80,7 +81,7 @@ def _run_care(clean):
 
     if clean:
         out = subprocess.run([os.path.join(BIN, "clean.sh"), "all-safe"], capture_output=True, text=True,
-                             stdin=subprocess.DEVNULL).stdout
+                             stdin=subprocess.DEVNULL, env=dict(os.environ, MC_LANG="es")).stdout      # read below
         m = re.search(r"Liberado: ([\d.,]+) (KB|MB|GB)", out.replace(",", "."))
         report["freed_mb"] = round(float(m.group(1)) * {"KB": 1 / 1024, "MB": 1, "GB": 1024}[m.group(2)]) if m else 0
     report["disk_after_gb"] = free_gb()
@@ -147,57 +148,57 @@ def _run_care(clean):
 def headline(r):
     parts = []
     if r.get("freed_mb"):
-        parts.append("liberé %s" % agents.fmt_mem(r["freed_mb"]))
+        parts.append(T("liberé %s") % agents.fmt_mem(r["freed_mb"]))
     sleeping = len(r.get("ai", {}).get("sleeping", []))
     if sleeping:
-        parts.append("%d sesiones de IA dormidas" % sleeping)
+        parts.append(T("%d sesiones de IA dormidas") % sleeping)
     high = r.get("security", {}).get("counts", {}).get("high", 0)
     if high:
-        parts.append("%d riesgos de seguridad" % high)
+        parts.append(T("%d riesgos de seguridad") % high)
     unused = len(r.get("projects", {}).get("unused", []))
     if unused:
-        parts.append("%d proyectos sin uso este año" % unused)
-    return ", ".join(parts) or "todo en orden"
+        parts.append(T("%d proyectos sin uso este año") % unused)
+    return ", ".join(parts) or T("todo en orden")
 
 
 def markdown(r):
     m = agents.fmt_mem
-    lines = ["# Smart Care — %s" % r["date"].replace("T", " "), "", "**Resumen:** %s." % headline(r), ""]
-    lines += ["## Disco", "- Libre antes: %s GB · después: %s GB%s" % (
-        r["disk_before_gb"], r["disk_after_gb"], " · liberado: %s" % m(r["freed_mb"]) if "freed_mb" in r else ""), ""]
+    lines = [T("# Smart Care — %s") % r["date"].replace("T", " "), "", T("**Resumen:** %s.") % headline(r), ""]
+    lines += [T("## Disco"), T("- Libre antes: %s GB · después: %s GB%s") % (
+        r["disk_before_gb"], r["disk_after_gb"], T(" · liberado: %s") % m(r["freed_mb"]) if "freed_mb" in r else ""), ""]
     h = r.get("health") or {}
     if h:
-        lines += ["## Salud", "- Memoria: presión %s, %s en uso de %d GB · swap %s MB" % (
-            {"normal": "normal", "warning": "alta", "critical": "crítica"}.get(h["memory"]["pressure"], h["memory"]["pressure"]),
+        lines += [T("## Salud"), T("- Memoria: presión %s, %s en uso de %d GB · swap %s MB") % (
+            {"normal": T("normal"), "warning": T("alta"), "critical": T("crítica")}.get(h["memory"]["pressure"], h["memory"]["pressure"]),
             m(h["memory"].get("used_mb") or 0), h["memory"]["ram_gb"], int((h.get("swap_mb") or {}).get("used", 0))),
-            "- Reinicios por bloqueo en 7 días: %d" % r.get("crashes_7d", 0), ""]
+            T("- Reinicios por bloqueo en 7 días: %d") % r.get("crashes_7d", 0), ""]
     ai = r.get("ai") or {}
-    lines += ["## IA", "- Sesiones abiertas: %d" % ai.get("sessions", 0)]
+    lines += ["## IA", T("- Sesiones abiertas: %d") % ai.get("sessions", 0)]
     for s in ai.get("sleeping", []):
-        lines.append("- Dormida: %s (%s) hace %d h, %s" % (s["project"], s["account"], s["idle_h"], m(s["mem_mb"])))
+        lines.append(T("- Dormida: %s (%s) hace %d h, %s") % (s["project"], s["account"], s["idle_h"], m(s["mem_mb"])))
     for a, usd in sorted(ai.get("spend_7d", {}).items(), key=lambda x: -x[1]):
         lim = r.get("limits", {}).get(a, {})
-        lines.append("- Cuenta %s: $%.0f en 7 días (equivalente API)%s" % (
-            a, usd, ", semana al %d%%" % lim["seven_day"] if "seven_day" in lim else ""))
+        lines.append(T("- Cuenta %s: $%.0f en 7 días (equivalente API)%s") % (
+            a, usd, T(", semana al %d%%") % lim["seven_day"] if "seven_day" in lim else ""))
     lines.append("")
     p = r.get("projects")
     if p:
-        lines += ["## Proyectos", "- %d repos; %d sin uso este año; %s regenerables en repos dormidos" % (
+        lines += [T("## Proyectos"), T("- %d repos; %d sin uso este año; %s regenerables en repos dormidos") % (
             p["total"], len(p["unused"]), m(p["regenerable_idle_mb"]))]
         lines += ["  - %s" % n for n in p["unused"]] + [""]
     d = r.get("databases")
     if d:
-        lines += ["## Bases de datos", "- Postgres: %d bases, %d de prueba/worktree (%s)" % (
+        lines += [T("## Bases de datos"), T("- Postgres: %d bases, %d de prueba/worktree (%s)") % (
             d["postgres_total"], d["test_like"], m(d["test_like_mb"])), ""]
     s = r.get("security")
     if s:
         c = s["counts"]
-        lines += ["## Seguridad", "- %d alto · %d medio · %d bajo" % (c["high"], c["medium"], c["low"])]
+        lines += [T("## Seguridad"), T("- %d alto · %d medio · %d bajo") % (c["high"], c["medium"], c["low"])]
         lines += ["- %s" % t for t in s["top"]] + [""]
     if r.get("advice"):
-        lines += ["## Recomendaciones"] + ["%d. %s" % (i + 1, a.replace("\n", "\n   ")) for i, a in enumerate(r["advice"])] + [""]
+        lines += [T("## Recomendaciones")] + ["%d. %s" % (i + 1, a.replace("\n", "\n   ")) for i, a in enumerate(r["advice"])] + [""]
     if r.get("errors"):
-        lines += ["## Errores", *["- %s" % e for e in r["errors"]]]
+        lines += [T("## Errores"), *["- %s" % e for e in r["errors"]]]
     return "\n".join(lines) + "\n"
 
 
@@ -214,14 +215,14 @@ def main():
     a = ap.parse_args()
     r = latest() if a.what == "latest" else run_care(clean=not a.no_clean)
     if r is None:
-        print("Todavía no hay informes. Corre: mac-care care")
+        print(T("Todavía no hay informes. Corre: mac-care care"))
         return
     if a.json:
         print(json.dumps(r, indent=1, ensure_ascii=False))
     else:
         print(markdown(r))
     if a.what == "run":
-        agents.notify("Smart Care listo", headline(r).capitalize(), "", "care", "info")
+        agents.notify(T("Smart Care listo"), headline(r).capitalize(), "", "care", "info")
 
 
 if __name__ == "__main__":

@@ -9,11 +9,11 @@ struct Finding: Decodable, Identifiable {
 struct Audit: Decodable { let findings: [Finding]; let counts: [String: Int] }
 
 let severityStyle: [String: (label: String, color: Color, icon: String)] = [
-    "high": ("Alto", .red, "exclamationmark.octagon.fill"),
-    "medium": ("Medio", .orange, "exclamationmark.triangle.fill"),
-    "low": ("Bajo", .teal, "info.circle.fill"),
-    "info": ("Info", .gray, "info.circle"),
-    "ok": ("Bien", .green, "checkmark.shield.fill"),
+    "high": (L("Alto"), .red, "exclamationmark.octagon.fill"),
+    "medium": (L("Medio"), .orange, "exclamationmark.triangle.fill"),
+    "low": (L("Bajo"), .teal, "info.circle.fill"),
+    "info": (L("Info"), .gray, "info.circle"),
+    "ok": (L("Bien"), .green, "checkmark.shield.fill"),
 ]
 
 let categoryIcons: [String: String] = [
@@ -42,7 +42,7 @@ struct SecurityView: View {
                 Text("La auditoría solo lee: no cambia nada ni muestra valores de claves (de los .env mira solo los nombres de las variables).")
                     .font(.caption).foregroundStyle(.secondary)
             } else if let error { LoadFailed(message: error) { Task { await load() } } } else {
-                LoadingSkeleton(title: "Revisando la seguridad del Mac")
+                LoadingSkeleton(title: L("Revisando la seguridad del Mac"))
             }
         }
         .task { if audit == nil { await load() } }
@@ -90,7 +90,7 @@ struct SecurityView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: categoryIcons[cat] ?? "circle").foregroundStyle(worst)
-                Text(cat).font(.subheadline.weight(.semibold))
+                Text(L10n.text(cat)).font(.subheadline.weight(.semibold))
                 Text("\(rows.count)").foregroundStyle(.secondary)
             }
             VStack(spacing: 0) {

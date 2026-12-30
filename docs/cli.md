@@ -1,6 +1,7 @@
 # Command line
 
-`mac-care help` prints this list. The output is in Spanish for now.
+`mac-care help` prints this list. The output follows the language of the app: the one you picked in
+Settings, or your Mac's. For one command, `MC_LANG=es mac-care …` or `MC_LANG=en`.
 
 ## Look
 

@@ -78,7 +78,7 @@ final class DictationController {
                 if !monitor.start() {
                     CGRequestListenEventAccess()   // some systems want Input Monitoring as well
                     s.phase = .setup
-                    s.error = "macOS no deja leer la tecla: activa «Macman Dictado» en Monitorización de entrada."
+                    s.error = L("macOS no deja leer la tecla: activa «Macman Dictado» en Monitorización de entrada.")
                 }
                 if next == nil { prepare() }
             } else {
@@ -124,7 +124,7 @@ final class DictationController {
     func installModel() {
         guard state.modelProgress == nil else { return }
         guard #available(macOS 26, *) else {
-            state.error = "En este macOS el idioma se descarga en Ajustes → Teclado → Dictado."
+            state.error = L("En este macOS el idioma se descarga en Ajustes → Teclado → Dictado.")
             return
         }
         state.modelProgress = 0
@@ -141,7 +141,7 @@ final class DictationController {
             }
             do {
                 try await AnalyzerEngine.installModel(locale) { box.set($0) }
-            } catch { state.error = "No se pudo descargar el idioma: \(error.localizedDescription)" }
+            } catch { state.error = L("No se pudo descargar el idioma: \(error.localizedDescription)") }
             watch.cancel()
             state.modelProgress = nil
             await refresh()
@@ -293,11 +293,11 @@ final class DictationController {
 
     private func fail(_ error: Error) {
         switch error {
-        case DictationError.noMicrophone: state.error = "No encuentro un micrófono."
-        case DictationError.modelNotInstalled: state.error = "Falta descargar el idioma en Ajustes."
-        case DictationError.unsupportedLocale: state.error = "Este Mac no puede transcribir ese idioma."
-        case DictationError.onDeviceUnavailable: state.error = "Este macOS no transcribe ese idioma sin enviarlo a Apple."
-        default: state.error = "No pude transcribir: \(error.localizedDescription)"
+        case DictationError.noMicrophone: state.error = L("No encuentro un micrófono.")
+        case DictationError.modelNotInstalled: state.error = L("Falta descargar el idioma en Ajustes.")
+        case DictationError.unsupportedLocale: state.error = L("Este Mac no puede transcribir ese idioma.")
+        case DictationError.onDeviceUnavailable: state.error = L("Este macOS no transcribe ese idioma sin enviarlo a Apple.")
+        default: state.error = L("No pude transcribir: \(error.localizedDescription)")
         }
     }
 }

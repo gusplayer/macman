@@ -65,7 +65,7 @@ func quitApp(_ a: AppUsage, store: Store) {
     Task {
         try? await Task.sleep(for: .seconds(5))
         let open = targets.contains { !$0.isTerminated }
-        store.notice = Store.Notice(text: open ? "\(friendlyApp(a.app)) sigue abierta: puede estar preguntándote si guardas algo." : "\(friendlyApp(a.app)) se cerró.", ok: !open)
+        store.notice = Store.Notice(text: open ? L("\(friendlyApp(a.app)) sigue abierta: puede estar preguntándote si guardas algo.") : L("\(friendlyApp(a.app)) se cerró."), ok: !open)
         store.refreshFast()
     }
 }
@@ -74,11 +74,11 @@ func quitApp(_ a: AppUsage, store: Store) {
 
 struct GuardSettings: View {
     static let categories: [(key: String, label: String)] = [
-        ("builds", "Compilaciones (Node, Bun, Xcode, Cargo…)"),
-        ("docker", "Contenedores de Docker"),
-        ("ai-idle", "Lo que lanzaron sesiones de IA dormidas"),
-        ("orphans", "Programas abandonados por sesiones cerradas"),
-        ("apps", "Apps de la lista, solo si no están delante"),
+        ("builds", L("Compilaciones (Node, Bun, Xcode, Cargo…)")),
+        ("docker", L("Contenedores de Docker")),
+        ("ai-idle", L("Lo que lanzaron sesiones de IA dormidas")),
+        ("orphans", L("Programas abandonados por sesiones cerradas")),
+        ("apps", L("Apps de la lista, solo si no están delante")),
     ]
     @State private var enabled = Prefs.setting("GUARD_ENABLED") == "1"
     @State private var pause = Set((Prefs.setting("GUARD_PAUSE") ?? "builds,docker,ai-idle,orphans,apps")
@@ -151,7 +151,7 @@ struct PausedStrip: View {
         if !items.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
                 Image(systemName: "pause.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
-                Text("Pausado para evitar un bloqueo: " + items.map(\.name).prefix(3).joined(separator: ", "))
+                Text(L("Pausado para evitar un bloqueo: ") + items.map(\.name).prefix(3).joined(separator: ", "))
                     .font(boxed ? .callout : .caption).lineLimit(2)
                 Spacer(minLength: DS.Space.s)
                 Button("Reanudar") { guardStore.resumeAll() }.controlSize(.small)

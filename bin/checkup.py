@@ -17,11 +17,12 @@ import time
 BIN = os.path.dirname(os.path.realpath(__file__))
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 sys.path.insert(0, BIN)
+from i18n import T  # noqa: E402
 import agents  # noqa: E402
 
 DIAG = "/Library/Logs/DiagnosticReports"
 ORDER = {"high": 0, "medium": 1, "low": 2}
-PARTS = {"now": "memoria y sesiones", "plan": "espacio que se puede liberar", "security": "seguridad", "projects": "proyectos", "crashes": "reinicios"}
+PARTS = {"now": T("memoria y sesiones"), "plan": T("espacio que se puede liberar"), "security": T("seguridad"), "projects": T("proyectos"), "crashes": T("reinicios")}
 
 
 def item(id, severity, title, text, impact=None, action=None, **args):
@@ -70,25 +71,25 @@ def build(now=None, plan=None, security=None, projects=None, crashes=None):
     if len(orphans) > 1:
         pids = [p for a in orphans for p in a["args"].get("pids") or []]
         starts = {k: v for a in orphans for k, v in (a["args"].get("starts") or {}).items()}
-        names = sorted({a["title"].split(" en ", 1)[-1] for a in orphans})
+        names = sorted({a["title"].split(T(" en "), 1)[-1] for a in orphans})
         mb = sum(a["args"].get("mb") or 0 for a in orphans)
         advice = [a for a in advice if a not in orphans]
-        advice.append(item("orphans", "low", "Programas abandonados de %d sesiones ya cerradas" % len(orphans),
-                           "Siguen corriendo sin que nadie los use, en %s." % ", ".join(names),
-                           impact="libera %s" % agents.fmt_mem(mb) if mb else None, action="stop", pids=pids, starts=starts))
+        advice.append(item("orphans", "low", T("Programas abandonados de %d sesiones ya cerradas") % len(orphans),
+                           T("Siguen corriendo sin que nadie los use, en %s.") % ", ".join(names),
+                           impact=T("libera %s") % agents.fmt_mem(mb) if mb else None, action="stop", pids=pids, starts=starts))
     if any(a["id"] == "sleeping" for a in advice):       # closing those is what helps with "many sessions"
         advice = [a for a in advice if a["id"] != "many-sessions"]
 
     disk = next((a for a in advice if a["id"] == "disk"), None)
     if disk and safe is not None:
         if safe >= 500:
-            disk["impact"] = "libera %s" % agents.fmt_disk(safe)
+            disk["impact"] = T("libera %s") % agents.fmt_disk(safe)
         else:
             disk.update(impact=None, action="open", args={"section": "Espacio"})
-            disk["text"] += " La limpieza segura ya no libera casi nada: mira qué ocupa más."
+            disk["text"] += T(" La limpieza segura ya no libera casi nada: mira qué ocupa más.")
     elif not disk and safe is not None and safe >= 2048:
-        advice.append(item("clean", "low", "Hay archivos que se pueden borrar sin perder nada",
-                           "Cachés, instaladores y compilaciones que se vuelven a crear solos.", impact="libera %s" % agents.fmt_disk(safe), action="clean"))
+        advice.append(item("clean", "low", T("Hay archivos que se pueden borrar sin perder nada"),
+                           T("Cachés, instaladores y compilaciones que se vuelven a crear solos."), impact=T("libera %s") % agents.fmt_disk(safe), action="clean"))
     out += advice
 
     if security:
@@ -99,34 +100,34 @@ def build(now=None, plan=None, security=None, projects=None, crashes=None):
             for f in high:
                 what, _, where = f["title"].partition(": ")
                 groups.setdefault(what, []).append(where)
-            text = " ".join("%s%s%s." % (w, ": " + ", ".join(l[:3]) if l[0] else "", " y %d más" % (len(l) - 3) if len(l) > 3 else "") for w, l in groups.items())
-            out.append(item("security", "high", plural(len(high), "aviso de seguridad importante", "avisos de seguridad importantes"), text,
+            text = " ".join("%s%s%s." % (w, ": " + ", ".join(l[:3]) if l[0] else "", T(" y %d más") % (len(l) - 3) if len(l) > 3 else "") for w, l in groups.items())
+            out.append(item("security", "high", plural(len(high), T("aviso de seguridad importante"), T("avisos de seguridad importantes")), text,
                             action="open", section="Protección"))
         elif medium:
-            out.append(item("security", "low", plural(medium, "mejora de seguridad posible", "mejoras de seguridad posibles"),
-                            "Nada urgente. Cada una explica qué hacer.", action="open", section="Protección"))
+            out.append(item("security", "low", plural(medium, T("mejora de seguridad posible"), T("mejoras de seguridad posibles")),
+                            T("Nada urgente. Cada una explica qué hacer."), action="open", section="Protección"))
         else:
-            good.append("Seguridad sin avisos")
+            good.append(T("Seguridad sin avisos"))
 
     if projects:
         t = projects["totals"]
         mb = t["dormant"]["regenerable_mb"] + t["unused"]["regenerable_mb"]
         if mb >= 1024:
-            out.append(item("projects", "low", "Proyectos parados que guardan dependencias",
-                            "Lo que ocupan node_modules y compilaciones de proyectos que no tocas. Tu código no se borra: se vuelven a instalar si los abres.",
-                            impact="hasta %s" % agents.fmt_disk(mb), action="open", section="Proyectos y datos"))
+            out.append(item("projects", "low", T("Proyectos parados que guardan dependencias"),
+                            T("Lo que ocupan node_modules y compilaciones de proyectos que no tocas. Tu código no se borra: se vuelven a instalar si los abres."),
+                            impact=T("hasta %s") % agents.fmt_disk(mb), action="open", section="Proyectos y datos"))
 
     if crashes:
-        out.append(item("crashes", "high", "El Mac se reinició solo %s en 7 días" % ("una vez" if crashes == 1 else "%d veces" % crashes),
-                        "Suele pasar cuando se acaban a la vez la memoria y el disco.", action="ask"))
+        out.append(item("crashes", "high", T("El Mac se reinició solo %s en 7 días") % (T("una vez") if crashes == 1 else T("%d veces") % crashes),
+                        T("Suele pasar cuando se acaban a la vez la memoria y el disco."), action="ask"))
     elif crashes == 0:
-        good.append("Sin reinicios inesperados")
+        good.append(T("Sin reinicios inesperados"))
     if now:
         ids = {a["id"] for a in advice}
         if "disk" not in ids:
-            good.append("Espacio suficiente en el disco")
+            good.append(T("Espacio suficiente en el disco"))
         if now["health"]["memory"]["pressure"] == "normal" and "swap" not in ids:
-            good.append("Memoria sin presión")
+            good.append(T("Memoria sin presión"))
     out.sort(key=lambda x: ORDER[x["severity"]])
     return {"items": out, "good": good, "plan": plan}
 
@@ -151,14 +152,14 @@ def main():
         print(json.dumps(r, indent=1, ensure_ascii=False))
         return
     n = len(r["items"])
-    print("\033[1mEscaneo\033[0m: %s (%s s, no cambió nada)" % (plural(n, "cosa que mejorar", "cosas que mejorar") if n else "todo en orden", r["seconds"]))
+    print(T("\033[1mEscaneo\033[0m: %s (%s s, no cambió nada)") % (plural(n, T("cosa que mejorar"), T("cosas que mejorar")) if n else T("todo en orden"), r["seconds"]))
     for i, a in enumerate(r["items"], 1):
         mark = {"high": "\033[31m●\033[0m", "medium": "\033[33m●\033[0m", "low": "○"}[a["severity"]]
         print("\n%s %d. \033[1m%s\033[0m%s\n     %s" % (mark, i, a["title"], "  — " + a["impact"] if a["impact"] else "", a["text"]))
     if r["good"]:
-        print("\nBien: %s." % ", ".join(r["good"]).lower())
+        print(T("\nBien: %s.") % ", ".join(r["good"]).lower())
     if r["missing"]:
-        print("No pude revisar: %s." % ", ".join(r["missing"]))
+        print(T("No pude revisar: %s.") % ", ".join(r["missing"]))
 
 
 if __name__ == "__main__":

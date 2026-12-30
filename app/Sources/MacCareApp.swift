@@ -47,6 +47,9 @@ struct MacCareApp: App {
         // answer: no icon, no alerts, on the very Mac that just froze. There is no state worth restoring.
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         signal(SIGPIPE, SIG_IGN)   // writing to a dead helper must fail, not kill the app
+        setenv("MC_LANG", L10n.language, 1)   // every script it runs answers in the language of the window
+        Prefs.syncLanguage()                  // and the watchman, which runs on its own, reads the user's choice
+        DictationStore.keepLanguage(.standard)
         let s = Store.shared
         _chat = StateObject(wrappedValue: ChatStore(root: s.root))
         AlertCenter.shared.start(root: s.root)
@@ -70,7 +73,7 @@ struct MacCareApp: App {
             }
             CommandMenu("Ir a") {
                 ForEach(Array(Section.allCases.enumerated()), id: \.offset) { i, s in
-                    Button(s.rawValue) { Router.shared.open(s) }
+                    Button(s.title) { Router.shared.open(s) }
                         .keyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: .command)
                 }
                 Divider()
@@ -155,18 +158,18 @@ enum WatchmanInstaller {
     /// One-time offer to copy the app to /Applications (or ~/Applications) and reopen it there.
     @MainActor private static func offerMove() {
         let alert = NSAlert()
-        alert.messageText = "Mueve Macman a Aplicaciones"
-        alert.informativeText = "Macman se está ejecutando desde una imagen de disco o una carpeta temporal. Para que el vigilante funcione siempre, debe estar en la carpeta Aplicaciones."
-        alert.addButton(withTitle: "Mover a Aplicaciones")
-        alert.addButton(withTitle: "Ahora no")
+        alert.messageText = L("Mueve Macman a Aplicaciones")
+        alert.informativeText = L("Macman se está ejecutando desde una imagen de disco o una carpeta temporal. Para que el vigilante funcione siempre, debe estar en la carpeta Aplicaciones.")
+        alert.addButton(withTitle: L("Mover a Aplicaciones"))
+        alert.addButton(withTitle: L("Ahora no"))
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         if let dest = moveToApplications() {
-            relaunch(dest)
+            Relaunch.run(dest)
         } else {
             let fail = NSAlert()
-            fail.messageText = "No pude mover Macman"
-            fail.informativeText = "Arrástrala tú a la carpeta Aplicaciones desde el Finder y ábrela desde ahí."
+            fail.messageText = L("No pude mover Macman")
+            fail.informativeText = L("Arrástrala tú a la carpeta Aplicaciones desde el Finder y ábrela desde ahí.")
             fail.runModal()
         }
     }
@@ -193,8 +196,11 @@ enum WatchmanInstaller {
         }
         return nil
     }
+}
 
-    @MainActor private static func relaunch(_ app: URL) {
+/// Quits and opens the app again: from its new place, or in another language.
+enum Relaunch {
+    @MainActor static func run(_ app: URL) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         // wait until this instance is gone, then open the moved copy

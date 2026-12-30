@@ -24,19 +24,29 @@ def sysctl(name):
     return run(["/usr/sbin/sysctl", "-n", name]).strip()
 
 
+def cores(read=sysctl):
+    """{total, performance, efficiency}, by the names macOS gives to its kinds of core. The text of
+    system_profiler is no use: "proc 12:8:4" became "proc 12:0:8:4" in macOS 27. The two last are None
+    where there is only one kind (Intel)."""
+    num = lambda name: int(read(name) or 0)
+    total = num("hw.physicalcpu") or num("hw.ncpu")
+    if not total:
+        return None
+    eff = sum(num("hw.perflevel%d.physicalcpu" % i) for i in range(num("hw.nperflevels"))
+              if read("hw.perflevel%d.name" % i) == "Efficiency")
+    return {"total": total, "performance": total - eff if eff else None, "efficiency": eff or None}
+
+
 def machine_data():
     sp = json.loads(run(["system_profiler", "SPHardwareDataType", "SPSoftwareDataType", "SPPowerDataType",
                          "SPDisplaysDataType", "SPStorageDataType", "-json", "-detailLevel", "mini"]) or "{}")
     hw = (sp.get("SPHardwareDataType") or [{}])[0]
     sw = (sp.get("SPSoftwareDataType") or [{}])[0]
-    np = hw.get("number_processors")
-    procs = re.match(r"proc (\d+):(\d+):(\d+)", np) if isinstance(np, str) else None   # Intel: a plain int
     data = {
         "name": run(["scutil", "--get", "ComputerName"]).strip() or sw.get("local_host_name"),
         "model": hw.get("machine_name"), "model_id": hw.get("machine_model"), "model_number": hw.get("model_number"),
         "chip": hw.get("chip_type") or hw.get("cpu_type"),
-        "cores": {"total": int(procs.group(1)), "performance": int(procs.group(2)), "efficiency": int(procs.group(3))} if procs
-        else ({"total": int(sysctl("hw.ncpu") or 0), "performance": None, "efficiency": None} if sysctl("hw.ncpu") else None),
+        "cores": cores(),
         "gpu_cores": None,
         "memory_gb": int(sysctl("hw.memsize") or 0) // 1073741824,
         "macos": sw.get("os_version"), "kernel": sw.get("kernel_version"),

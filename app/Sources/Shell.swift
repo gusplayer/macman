@@ -9,6 +9,7 @@ enum Section: String, CaseIterable, Identifiable {
     case projects = "Proyectos y datos"
     case settings = "Ajustes"
     var id: String { rawValue }
+    var title: String { L10n.text(rawValue) }     // the raw value is an identifier: the engine sends it
 
     var icon: String {
         switch self {
@@ -27,15 +28,15 @@ enum Section: String, CaseIterable, Identifiable {
     /// Suggested questions for the assistant on this screen.
     var suggestions: [String] {
         switch self {
-        case .home: return ["¿Por qué va lento mi Mac?", "¿Qué me recomiendas hacer hoy?", "¿Cómo está mi Mac en general?"]
-        case .mymac: return ["¿Mi Mac tiene suficiente memoria para lo que hago?", "¿Cómo está la batería?", "Explícame las características de mi Mac"]
-        case .space: return ["¿Qué puedo borrar sin riesgo?", "¿Qué hay en lo que no se pudo medir?", "¿Cómo libero 20 GB?"]
-        case .performance: return ["¿Qué está consumiendo más ahora?", "¿Por qué se puso lento hace un rato?", "¿Qué pasó antes del último reinicio?"]
-        case .protection: return ["¿Qué riesgo arreglo primero?", "¿Mis claves están expuestas?", "¿Qué puertos están abiertos?"]
-        case .agents: return ["¿Qué sesiones puedo cerrar?", "¿Cuál sesión gasta más?", "¿Por qué esta sesión usa tanta memoria?"]
-        case .accounts: return ["¿Cuánto me queda del límite de cada cuenta?", "¿Qué cuenta uso para una tarea larga?", "¿En qué proyecto gasto más?"]
-        case .projects: return ["¿Qué proyectos no uso?", "¿Qué bases de datos sobran?", "¿Qué hay en Docker que pueda borrar?"]
-        case .settings: return ["Pon la batería en la isla, a la izquierda", "Usa animales en vez de caras en la isla", "Pon el perfil de reunión"]
+        case .home: return [L("¿Por qué va lento mi Mac?"), L("¿Qué me recomiendas hacer hoy?"), L("¿Cómo está mi Mac en general?")]
+        case .mymac: return [L("¿Mi Mac tiene suficiente memoria para lo que hago?"), L("¿Cómo está la batería?"), L("Explícame las características de mi Mac")]
+        case .space: return [L("¿Qué puedo borrar sin riesgo?"), L("¿Qué hay en lo que no se pudo medir?"), L("¿Cómo libero 20 GB?")]
+        case .performance: return [L("¿Qué está consumiendo más ahora?"), L("¿Por qué se puso lento hace un rato?"), L("¿Qué pasó antes del último reinicio?")]
+        case .protection: return [L("¿Qué riesgo arreglo primero?"), L("¿Mis claves están expuestas?"), L("¿Qué puertos están abiertos?")]
+        case .agents: return [L("¿Qué sesiones puedo cerrar?"), L("¿Cuál sesión gasta más?"), L("¿Por qué esta sesión usa tanta memoria?")]
+        case .accounts: return [L("¿Cuánto me queda del límite de cada cuenta?"), L("¿Qué cuenta uso para una tarea larga?"), L("¿En qué proyecto gasto más?")]
+        case .projects: return [L("¿Qué proyectos no uso?"), L("¿Qué bases de datos sobran?"), L("¿Qué hay en Docker que pueda borrar?")]
+        case .settings: return [L("Pon la batería en la isla, a la izquierda"), L("Usa animales en vez de caras en la isla"), L("Pon el perfil de reunión")]
         }
     }
 }
@@ -75,9 +76,9 @@ struct ContentView: View {
         return !(store.full?.agents.sessions.isEmpty ?? true) || !(store.full?.agents.limits?.accounts?.isEmpty ?? true)
     }
     var groups: [SidebarGroup] {
-        var g = [SidebarGroup(title: "General", sections: [.home, .mymac, .space, .performance, .protection])]
-        if hasAI { g.append(SidebarGroup(title: "Agentes de IA", sections: [.agents, .accounts])) }
-        g.append(SidebarGroup(title: "Para devs", sections: [.projects]))
+        var g = [SidebarGroup(title: L("General"), sections: [.home, .mymac, .space, .performance, .protection])]
+        if hasAI { g.append(SidebarGroup(title: L("Agentes de IA"), sections: [.agents, .accounts])) }
+        g.append(SidebarGroup(title: L("Para devs"), sections: [.projects]))
         g.append(SidebarGroup(title: "Macman", sections: [.settings]))
         return g
     }
@@ -100,7 +101,7 @@ struct ContentView: View {
             List(selection: $router.section) {
                 ForEach(groups) { g in
                     SwiftUI.Section(g.title) {
-                        ForEach(g.sections) { s in Label(s.rawValue, systemImage: s.icon).tag(s) }
+                        ForEach(g.sections) { s in Label(s.title, systemImage: s.icon).tag(s) }
                     }
                 }
             }
@@ -120,7 +121,7 @@ struct ContentView: View {
               if section == .settings { SettingsView() } else { ScrollView {
                 Group {
                     if store.health == nil {
-                        LoadingSkeleton(title: "Revisando tu Mac", layout: .overview)
+                        LoadingSkeleton(title: L("Revisando tu Mac"), layout: .overview)
                     } else {
                         switch section {
                         case .home: HomeView()
@@ -140,7 +141,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
               } }
             }
-            .navigationTitle(section.rawValue)
+            .navigationTitle(section.title)
             .toolbar {
                 ToolbarItemGroup {
                     Button { store.refreshFull() } label: { Label("Actualizar", systemImage: "arrow.clockwise") }
@@ -249,14 +250,14 @@ struct HomeView: View {
         guard let h = store.health else { return nil }
         let sleeping = (store.full?.agents.sessions ?? []).filter(\.isCloseable)
         if h.diskLevel > .ok {
-            return PrimaryAction(title: "Liberar espacio", icon: "internaldrive") { router.open(.space); router.triggerClean = true }
+            return PrimaryAction(title: L("Liberar espacio"), icon: "internaldrive") { router.open(.space); router.triggerClean = true }
         }
         if h.memory.pressure != "normal" && !sleeping.isEmpty {
             let mb = sleeping.reduce(0) { $0 + $1.totalMemMB }
-            return PrimaryAction(title: "Cerrar sesiones dormidas (\(fmtMem(mb)))", icon: "moon.zzz") { router.showCloseIdle = true }
+            return PrimaryAction(title: L("Cerrar sesiones dormidas (\(fmtMem(mb)))"), icon: "moon.zzz") { router.showCloseIdle = true }
         }
         if h.memory.pressure != "normal" {
-            return PrimaryAction(title: "Ver qué consume", icon: "gauge.with.dots.needle.67percent") { router.open(.performance) }
+            return PrimaryAction(title: L("Ver qué consume"), icon: "gauge.with.dots.needle.67percent") { router.open(.performance) }
         }
         return nil
     }
@@ -269,12 +270,12 @@ struct HomeView: View {
                 IslandInvite()
                 PausedStrip(boxed: true)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
-                    Tile(title: "Velocidad", icon: "gauge.with.dots.needle.67percent", level: speedLevel(h),
-                         value: ["Bien", "Exigido", "Al límite"][speedLevel(h).rawValue],
-                         detail: "Memoria \(h.memoryUsedText) · procesador \(cpuState(h))") { router.open(.performance) }
-                    Tile(title: "Espacio", icon: "internaldrive", level: h.diskLevel,
-                         value: "\(fmtDisk(h.disk_gb.free)) libres", detail: "de \(fmtDisk(h.disk_gb.total))") { router.open(.space) }
-                    Tile(title: "Protección", icon: "lock.shield", level: protectionLevel,
+                    Tile(title: L("Velocidad"), icon: "gauge.with.dots.needle.67percent", level: speedLevel(h),
+                         value: [L("Bien"), L("Exigido"), L("Al límite")][speedLevel(h).rawValue],
+                         detail: L("Memoria \(h.memoryUsedText) · procesador \(cpuState(h))")) { router.open(.performance) }
+                    Tile(title: L("Espacio"), icon: "internaldrive", level: h.diskLevel,
+                         value: L("\(fmtDisk(h.disk_gb.free)) libres"), detail: L("de \(fmtDisk(h.disk_gb.total))")) { router.open(.space) }
+                    Tile(title: L("Protección"), icon: "lock.shield", level: protectionLevel,
                          value: protectionText, detail: protectionDetail) { router.open(.protection) }
                 }
                 ScanCard()
@@ -301,7 +302,7 @@ struct HomeView: View {
                     }
                 }
                 if ScanStore.shared.result == nil, let advice = store.full?.advice, !advice.isEmpty {      // the scan has them too
-                    Card(title: "Lo que te recomiendo") {
+                    Card(title: L("Lo que te recomiendo")) {
                         ForEach(showAllAdvice ? advice : Array(advice.prefix(3))) { a in
                             AdviceRow(item: a)
                             if a.id != (showAllAdvice ? advice : Array(advice.prefix(3))).last?.id { Divider() }
@@ -327,13 +328,13 @@ struct HomeView: View {
         return (s["high"] ?? 0) > 0 || (s["medium"] ?? 0) > 0 ? .busy : .ok
     }
     private var protectionText: String {
-        guard let s = counts else { return "Revisando…" }
+        guard let s = counts else { return L("Revisando…") }
         let high = s["high"] ?? 0, med = s["medium"] ?? 0
-        return high > 0 ? "\(high) \(high == 1 ? "cosa" : "cosas") que revisar" : (med > 0 ? "\(med) mejoras posibles" : "Todo en orden")
+        return high > 0 ? L("\(high) \(high == 1 ? L("cosa") : L("cosas")) que revisar") : (med > 0 ? L("\(med) mejoras posibles") : L("Todo en orden"))
     }
     private var protectionDetail: String {
-        guard let s = counts, (s["high"] ?? 0) > 0 else { return "Sistema, red, claves y agentes" }
-        return "Importantes · sistema, red, claves y agentes"
+        guard let s = counts, (s["high"] ?? 0) > 0 else { return L("Sistema, red, claves y agentes") }
+        return L("Importantes · sistema, red, claves y agentes")
     }
     private func loadProtection() async {
         if care.latest == nil { await care.load(root: store.root) }
@@ -422,10 +423,10 @@ struct AgentsSummaryInline: View {
     var body: some View {
         let idle = agents.sessions.filter(\.isIdle).count
         StatRow(spacing: DS.Space.l) {
-            Stat(value: "\(agents.sessions.count)", label: "sesiones de IA")
-            Stat(value: "\(agents.sessions.filter(\.isWorking).count)", label: "trabajando")
-            Stat(value: "\(idle)", label: "dormidas", color: idle > 0 ? .orange : .primary)
-            Stat(value: fmtMem(agents.sessions.reduce(0) { $0 + $1.totalMemMB }), label: "de memoria")
+            Stat(value: "\(agents.sessions.count)", label: L("sesiones de IA"))
+            Stat(value: "\(agents.sessions.filter(\.isWorking).count)", label: L("trabajando"))
+            Stat(value: "\(idle)", label: L("dormidas"), color: idle > 0 ? .orange : .primary)
+            Stat(value: fmtMem(agents.sessions.reduce(0) { $0 + $1.totalMemMB }), label: L("de memoria"))
         }
     }
 }
@@ -438,22 +439,22 @@ struct PerformanceView: View {
         if let h = store.health {
             VStack(alignment: .leading, spacing: 18) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
-                    Meter(title: "Memoria", icon: "memorychip", value: h.memoryUsedText,
+                    Meter(title: L("Memoria"), icon: "memorychip", value: h.memoryUsedText,
                           fraction: h.memoryFraction, level: memoryLevel(h),
-                          explain: "En uso, como en el Monitor de Actividad. macOS llena la memoria a propósito: lo que importa es si está exigida.")
-                    Meter(title: "Procesador", icon: "cpu", value: h.cpu.used_pct.map { "\(Int($0.rounded()))% · \(cpuState(h))" } ?? cpuState(h).capitalized,
+                          explain: L("En uso, como en el Monitor de Actividad. macOS llena la memoria a propósito: lo que importa es si está exigida."))
+                    Meter(title: L("Procesador"), icon: "cpu", value: h.cpu.used_pct.map { "\(Int($0.rounded()))% · \(cpuState(h))" } ?? cpuState(h).capitalized,
                           fraction: h.cpu.used_pct.map { $0 / 100 } ?? cpuLoad(h), level: cpuLevel(h),
                           explain: cpuLoad(h) > 1
-                            ? String(format: "Tiene %.1f veces más trabajo del que puede hacer a la vez (%d núcleos).", cpuLoad(h), h.cpu.cores)
-                            : "Tiene margen: sus \(h.cpu.cores) núcleos no están llenos.")
+                            ? String(format: L("Tiene %.1f veces más trabajo del que puede hacer a la vez (%d núcleos)."), cpuLoad(h), h.cpu.cores)
+                            : L("Tiene margen: sus \(h.cpu.cores) núcleos no están llenos."))
                     if let s = h.swap_mb {
-                        Meter(title: "Memoria de reserva en disco", icon: "arrow.triangle.swap", value: String(format: "%.1f GB", s.used / 1024),
+                        Meter(title: L("Memoria de reserva en disco"), icon: "arrow.triangle.swap", value: String(format: "%.1f GB", s.used / 1024),
                               fraction: s.used / 1024 / Double(max(h.memory.ram_gb, 1)), level: h.swapLevel,
-                              explain: "Cuando la memoria no alcanza, usa el disco (más lento). Reiniciar la libera.")
+                              explain: L("Cuando la memoria no alcanza, usa el disco (más lento). Reiniciar la libera."))
                     }
                 }
                 HistoryCard()
-                Card(title: "Apps", subtitle: "Cada fila junta todos los procesos de una app. Se actualiza cada 5 segundos.") {
+                Card(title: L("Apps"), subtitle: L("Cada fila junta todos los procesos de una app. Se actualiza cada 5 segundos.")) {
                     let maxMB = Double(store.apps.first?.memory_mb ?? 1)
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 9) {
                         GridRow {
@@ -485,6 +486,6 @@ struct PerformanceView: View {
     }
 
     private func cpuWord(_ p: Int) -> String {
-        p >= 100 ? "muy ocupado · \(p)%" : (p >= 40 ? "ocupado · \(p)%" : "\(p)%")
+        p >= 100 ? L("muy ocupado · \(p)%") : (p >= 40 ? L("ocupado · \(p)%") : "\(p)%")
     }
 }

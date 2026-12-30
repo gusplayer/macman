@@ -41,7 +41,7 @@ final class CareStore: ObservableObject {
         running = true
         let data = await Task.detached { Store.run(root, ["care-run"]) }.value
         running = false
-        if let e = Store.errorMessage(data) { Store.shared.notice = Store.Notice(text: "Smart Care no terminó: \(e)", ok: false) }
+        if let e = Store.errorMessage(data) { Store.shared.notice = Store.Notice(text: L("Smart Care no terminó: \(e)"), ok: false) }
         await load(root: root)
     }
 }
@@ -70,11 +70,11 @@ struct SmartCareCard: View {
             }
             if let r = care.latest {
                 StatRow {
-                    Stat(value: fmtDisk(mb: r.freed_mb ?? 0), label: "liberado")
-                    Stat(value: "\(r.ai?.sleeping.count ?? 0)", label: "sesiones dormidas", color: (r.ai?.sleeping.count ?? 0) > 0 ? .orange : .primary)
-                    Stat(value: "\(r.security?.counts["high"] ?? 0)", label: "cosas que revisar", color: (r.security?.counts["high"] ?? 0) > 0 ? .orange : .primary)
-                    Stat(value: "\(r.projects?.unused.count ?? 0)", label: "proyectos sin uso")
-                    Stat(value: "\(r.crashes_7d ?? 0)", label: "bloqueos en 7 días", color: (r.crashes_7d ?? 0) > 0 ? .red : .primary)
+                    Stat(value: fmtDisk(mb: r.freed_mb ?? 0), label: L("liberado"))
+                    Stat(value: "\(r.ai?.sleeping.count ?? 0)", label: L("sesiones dormidas"), color: (r.ai?.sleeping.count ?? 0) > 0 ? .orange : .primary)
+                    Stat(value: "\(r.security?.counts["high"] ?? 0)", label: L("cosas que revisar"), color: (r.security?.counts["high"] ?? 0) > 0 ? .orange : .primary)
+                    Stat(value: "\(r.projects?.unused.count ?? 0)", label: L("proyectos sin uso"))
+                    Stat(value: "\(r.crashes_7d ?? 0)", label: L("bloqueos en 7 días"), color: (r.crashes_7d ?? 0) > 0 ? .red : .primary)
                 }
                 .padding(.top, DS.Space.xs)
             } else {

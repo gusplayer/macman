@@ -22,6 +22,7 @@ import time
 BIN = os.path.dirname(os.path.realpath(__file__))
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 sys.path.insert(0, BIN)
+from i18n import T  # noqa: E402
 import agents  # noqa: E402
 import mcp_server as mcp  # noqa: E402
 
@@ -106,11 +107,11 @@ def session_action(action, pid):
     live = {s["pid"]: s for s in agents.live_data()["sessions"]}
     s = live.get(pid)
     if not s:
-        return {"ok": False, "error": "no es una sesión de IA activa"}
+        return {"ok": False, "error": T("no es una sesión de IA activa")}
     kids = [k for k in (s.get("pids") or []) if k != pid]
     if action in ("pause", "resume") and s.get("interactive"):
-        return {"ok": False, "error": "Esta sesión corre en una terminal: pausarla desde fuera la suspendería como Ctrl+Z. "
-                                      "Para detener la tarea, presiona Esc en su terminal."}
+        return {"ok": False, "error": T("Esta sesión corre en una terminal: pausarla desde fuera la suspendería como Ctrl+Z. "
+                                      "Para detener la tarea, presiona Esc en su terminal.")}
     try:
         if action == "pause":
             os.kill(pid, signal.SIGSTOP)
@@ -126,9 +127,9 @@ def session_action(action, pid):
                     except ProcessLookupError:
                         pass
         else:
-            return {"ok": False, "error": "acción desconocida"}
+            return {"ok": False, "error": T("acción desconocida")}
     except ProcessLookupError:
-        return {"ok": False, "error": "la sesión ya terminó"}
+        return {"ok": False, "error": T("la sesión ya terminó")}
     agents.log("app session %s pid %d (%s)" % (action, pid, s["project"]))
     resume = None
     if action.startswith("close"):
@@ -139,9 +140,9 @@ def session_action(action, pid):
     return {"ok": True, "action": action, "project": s["project"], "resume": resume}
 
 
-CLEAN_LABELS = {"caches": "Cachés de apps", "xcode": "Compilaciones de Xcode", "pkg": "Cachés de paquetes (npm, pnpm, Gradle, Homebrew)",
-                "builds": "Compilaciones viejas de proyectos", "deps": "Dependencias de proyectos sin tocar en 30 días",
-                "installers": "Instaladores en Descargas (.dmg, .pkg)"}
+CLEAN_LABELS = {"caches": T("Cachés de apps"), "xcode": T("Compilaciones de Xcode"), "pkg": T("Cachés de paquetes (npm, pnpm, Gradle, Homebrew)"),
+                "builds": T("Compilaciones viejas de proyectos"), "deps": T("Dependencias de proyectos sin tocar en 30 días"),
+                "installers": T("Instaladores en Descargas (.dmg, .pkg)")}
 
 
 def clean_preview(cats=None):
@@ -151,7 +152,7 @@ def clean_preview(cats=None):
     out_cats = []
     for c in cats:
         out = subprocess.run([os.path.join(BIN, "clean.sh"), "--dry-run", c], capture_output=True, text=True,
-                             stdin=subprocess.DEVNULL).stdout
+                             stdin=subprocess.DEVNULL, env=dict(os.environ, MC_LANG="es")).stdout      # read below
         items = [(float(m.group(1)) * units[m.group(2)], m.group(3).strip())
                  for m in re.finditer(r"borraría ([\d.]+) (KB|MB|GB)\s+(.*)", out)]
         cmds = re.findall(r"ejecutaría: (.*)", out)

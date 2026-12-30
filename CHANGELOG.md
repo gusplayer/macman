@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **What is playing, in the island**: song or video with its controls, and a panel under the island with the
+  song or the YouTube video, in three sizes.
+- **Sessions outside Warp**: Claude Code panels in VS Code and Cursor, and the exact tab in Terminal and iTerm.
+- **Copy diagnostics** in Settings → General, to report a problem. Nothing is sent.
+- MCP: `pause_process` and `resume_process`, limited to what the memory guard may touch.
+- Fixed: the quarantine never showed in Space, the number of performance and efficiency cores, and messages
+  of resumed sessions counted twice in the AI spend.
+- **English and Spanish**: the app, notifications, spoken orders and `mac-care` follow the Mac's language,
+  or the one picked in Settings → General → Language.
+
 ## 1.0.0 (first public version)
 
 The project was built in private between October and December 2026. This is what the first public

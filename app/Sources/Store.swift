@@ -96,7 +96,7 @@ struct Limits: Decodable {
     /// Old readings are labelled: they come from the watchman, which waits while memory is tight.
     var ageText: String? {
         guard let checked, Date().timeIntervalSince1970 - checked > 45 * 60 else { return nil }
-        return "dato de \(relative(checked))"
+        return L("dato de \(relative(checked))")
     }
 }
 
@@ -165,7 +165,7 @@ enum Level: Int, Comparable {
     var symbol: String { ["checkmark.circle.fill", "exclamationmark.triangle.fill", "xmark.octagon.fill"][rawValue] }
     var menuSymbol: String { ["checkmark.circle", "exclamationmark.triangle", "xmark.octagon"][rawValue] }
     /// What VoiceOver says for a status shown as a color.
-    var spoken: String { ["bien", "exigido", "en riesgo"][rawValue] }
+    var spoken: String { [L("bien"), L("exigido"), L("en riesgo")][rawValue] }
     /// Small status mark: a dot when all is well, a shape (not only a color) when it is not.
     var dotSymbol: String { ["circle.fill", "exclamationmark.triangle.fill", "xmark.octagon.fill"][rawValue] }
 }
@@ -196,7 +196,7 @@ extension Health {
 
     var memoryUsedGB: Double? { memory.used_mb.map { Double($0) / 1024 } }
     var memoryUsedText: String {
-        memoryUsedGB.map { String(format: "%.1f de %d GB", $0, memory.ram_gb) } ?? "\(100 - memory.available_pct)%"
+        memoryUsedGB.map { String(format: L("%.1f de %d GB"), $0, memory.ram_gb) } ?? "\(100 - memory.available_pct)%"
     }
     var memoryFraction: Double { memoryUsedGB.map { $0 / Double(max(memory.ram_gb, 1)) } ?? Double(100 - memory.available_pct) / 100 }
 }
@@ -211,23 +211,23 @@ struct Status {
         let free = fmtDisk(h.disk_gb.free)
         // the most dangerous first: a full disk is what freezes the Mac (the swap cannot grow)
         switch h.diskLevel {
-        case .danger: reasons.append("Quedan \(free) de disco. Si se acaba, el Mac se congela: libera espacio ya.")
-        case .busy: reasons.append("El disco se está llenando: quedan \(free).")
+        case .danger: reasons.append(L("Quedan \(free) de disco. Si se acaba, el Mac se congela: libera espacio ya."))
+        case .busy: reasons.append(L("El disco se está llenando: quedan \(free)."))
         case .ok: break
         }
         switch h.memoryLevel {
-        case .danger: reasons.append("La memoria está al límite: cierra apps o sesiones que no uses.")
-        case .busy: reasons.append("La memoria está exigida (\(h.memoryUsedText) en uso).")
+        case .danger: reasons.append(L("La memoria está al límite: cierra apps o sesiones que no uses."))
+        case .busy: reasons.append(L("La memoria está exigida (\(h.memoryUsedText) en uso)."))
         case .ok: break
         }
-        if h.cpuLevel > .ok { reasons.append("El procesador tiene más trabajo del que puede hacer a la vez.") }
+        if h.cpuLevel > .ok { reasons.append(L("El procesador tiene más trabajo del que puede hacer a la vez.")) }
         if h.swapLevel > .ok, let s = h.swap_mb {
-            reasons.append("Usa \(fmtMem(Int(s.used))) de disco como memoria extra: va más lento.")
+            reasons.append(L("Usa \(fmtMem(Int(s.used))) de disco como memoria extra: va más lento."))
         }
         level = max(h.diskLevel, h.memoryLevel, max(h.cpuLevel, h.swapLevel))
-        if h.uptime_hours > 72 { reasons.append("Lleva \(Int(h.uptime_hours / 24)) días sin reiniciar; reiniciar lo refresca.") }
-        title = level == .danger ? (h.diskLevel == .danger ? "Casi no queda disco" : "La memoria está al límite")
-            : ["Todo en orden", "Tu Mac está exigido", ""][level.rawValue]
+        if h.uptime_hours > 72 { reasons.append(L("Lleva \(Int(h.uptime_hours / 24)) días sin reiniciar; reiniciar lo refresca.")) }
+        title = level == .danger ? (h.diskLevel == .danger ? L("Casi no queda disco") : L("La memoria está al límite"))
+            : [L("Todo en orden"), L("Tu Mac está exigido"), ""][level.rawValue]
         self.reasons = reasons
     }
 }
@@ -388,22 +388,22 @@ final class Store: ObservableObject {
     /// The failure in a reply, if any: no reply at all, a helper error (`{"error": …}`) or an
     /// action that refused (`{"ok": false, "error": …}`).
     nonisolated static func errorMessage(_ data: Data?) -> String? {
-        guard let data else { return "No pude ejecutar mac-care." }
+        guard let data else { return L("No pude ejecutar mac-care.") }
         guard data.count < 8192, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let e = obj["error"] as? String, obj["ok"] as? Bool != true { return e }
-        if obj["ok"] as? Bool == false { return "La acción no se pudo completar." }
+        if obj["ok"] as? Bool == false { return L("La acción no se pudo completar.") }
         return nil
     }
 
     private func fetch<T: Decodable>(_ type: T.Type, _ args: [String]) async -> T? {
         let root = self.root
         let data = await Task.detached { Store.run(root, args) }.value
-        guard let data else { lastError = "No pude ejecutar mac-care en \(root)"; return nil }
+        guard let data else { lastError = L("No pude ejecutar mac-care en \(root)"); return nil }
         if let msg = Store.errorMessage(data) { lastError = msg; return nil }
         do {
             return try JSONDecoder().decode(T.self, from: data)
         } catch {
-            lastError = "Respuesta inesperada de mac-care: \(error.localizedDescription)"
+            lastError = L("Respuesta inesperada de mac-care: \(error.localizedDescription)")
             return nil
         }
     }
@@ -473,14 +473,14 @@ final class Store: ObservableObject {
             let data = await Task.detached { Store.run(root, args) }.value
             let r = data.flatMap { try? JSONDecoder().decode(StopReply.self, from: $0) }
             if r?.ok == true, r?.still_running != true { stopped += 1 }
-            else if r?.still_running == true { problems.append("\(r?.name ?? "El programa") sigue abierto: puede estar guardando algo.") }
-            else { problems.append(r?.error ?? Store.errorMessage(data) ?? "No se pudo detener.") }
+            else if r?.still_running == true { problems.append(L("\(r?.name ?? L("El programa")) sigue abierto: puede estar guardando algo.")) }
+            else { problems.append(r?.error ?? Store.errorMessage(data) ?? L("No se pudo detener.")) }
         }
         busyAction = false
         if let p = problems.first {
-            notice = Notice(text: problems.count == 1 ? p : "\(p) (y \(problems.count - 1) más)", ok: false)
+            notice = Notice(text: problems.count == 1 ? p : L("\(p) (y \(problems.count - 1) más)"), ok: false)
         } else {
-            notice = Notice(text: stopped == 1 ? "Se detuvo." : "Se detuvieron \(stopped) programas.", ok: true)
+            notice = Notice(text: stopped == 1 ? L("Se detuvo.") : L("Se detuvieron \(stopped) programas."), ok: true)
         }
         refreshFull()
     }
@@ -498,7 +498,7 @@ final class Store: ObservableObject {
         defer { busyAction = false }
         let r = await fetch([String: [String]].self, ["clean-run"])
         refreshFull()
-        return r?["output"]?.first ?? "Listo"
+        return r?["output"]?.first ?? L("Listo")
     }
 }
 
@@ -513,7 +513,7 @@ struct AnyDecodable: Decodable {
 
 // MARK: - Formatting
 
-func fmtMem(_ mb: Int) -> String { mb >= 1024 ? String(format: "%.1f GB", Double(mb) / 1024) : "\(mb) MB" }
+func fmtMem(_ mb: Int) -> String { mb >= 1024 ? String(format: "%.1f GB", Double(mb) / 1024) : L("\(mb) MB") }
 /// Disk sizes in decimal GB, like Finder and Disk Utility (memory stays in binary GB, like Activity Monitor).
 func fmtDisk(_ gib: Double) -> String {
     let gb = gib * 1.073741824
@@ -521,7 +521,7 @@ func fmtDisk(_ gib: Double) -> String {
 }
 func fmtDisk(mb: Int) -> String {
     let b = Double(mb) * 1_048_576
-    return b >= 1e9 ? String(format: "%.1f GB", b / 1e9) : "\(Int((b / 1e6).rounded())) MB"
+    return b >= 1e9 ? String(format: "%.1f GB", b / 1e9) : L("\(Int((b / 1e6).rounded())) MB")
 }
 func fmtUSD(_ v: Double) -> String {
     // cents only matter for small amounts; "$1,465" reads better than "$1465.46"
@@ -543,8 +543,8 @@ func fmtReset(_ ts: Double?) -> String {
     guard let ts else { return "?" }
     let d = Date(timeIntervalSince1970: ts)
     let f = DateFormatter()
-    f.locale = Locale(identifier: "es")
-    f.dateFormat = Calendar.current.isDateInToday(d) ? "'hoy' HH:mm" : "EEEE d, HH:mm"
+    f.locale = L10n.locale
+    f.dateFormat = Calendar.current.isDateInToday(d) ? L("'hoy' HH:mm") : "EEEE d, HH:mm"
     return f.string(from: d)
 }
 
@@ -618,7 +618,7 @@ final class Helper: @unchecked Sendable {
             if let r = obj["result"], let d = try? JSONSerialization.data(withJSONObject: r, options: [.fragmentsAllowed]) {
                 replies[id] = .result(d)
             } else {
-                replies[id] = .error(obj["error"] as? String ?? "Respuesta vacía del auxiliar")
+                replies[id] = .error(obj["error"] as? String ?? L("Respuesta vacía del auxiliar"))
             }
             done.append(w.sem)
         }
@@ -661,8 +661,8 @@ final class Helper: @unchecked Sendable {
     /// For the diagnostic report.
     var statusText: String {
         lock.lock(); defer { lock.unlock() }
-        guard let p = proc, p.isRunning else { return "detenido (se inicia con la próxima consulta)" }
-        return "corriendo (pid \(p.processIdentifier), generación \(generation), \(waiting.count) consultas pendientes)"
+        guard let p = proc, p.isRunning else { return L("detenido (se inicia con la próxima consulta)") }
+        return L("corriendo (pid \(p.processIdentifier), generación \(generation), \(waiting.count) consultas pendientes)")
     }
 
     /// Stops the helper (used before uninstalling).

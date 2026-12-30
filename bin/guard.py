@@ -30,6 +30,7 @@ import time
 
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from i18n import T  # noqa: E402
 import agents  # noqa: E402
 import procmem  # noqa: E402
 
@@ -224,7 +225,7 @@ def candidates(c, procs=None):
                 base = p["path"].rsplit("/", 1)[-1]
                 groups.setdefault("Gradle / Kotlin" if base == "java" else base, []).append(pid)
         for tool, pids in groups.items():
-            add("build:%s" % tool, "Compilación (%s)" % tool, "builds", pids)
+            add("build:%s" % tool, T("Compilación (%s)") % tool, "builds", pids)
 
     if c["pause"] & {"ai-idle", "orphans"}:
         try:
@@ -238,10 +239,10 @@ def candidates(c, procs=None):
                 # a session in a terminal is never paused itself (it would be Ctrl+Z on that
                 # terminal); what it launched (dev servers, builds) can be
                 pids = [q for q in s["pids"] if q != s["pid"] or not s.get("interactive")]
-                add("ai:%s" % s["session"], "Sesión dormida en %s" % s["project"], "ai-idle", pids)
+                add("ai:%s" % s["session"], T("Sesión dormida en %s") % s["project"], "ai-idle", pids)
         if "orphans" in c["pause"]:
             for o in live["orphans"]:
-                add("orphan:%s" % o["session"], "Programas abandonados de %s" % o["project"], "orphans", o["pids"])
+                add("orphan:%s" % o["session"], T("Programas abandonados de %s") % o["project"], "orphans", o["pids"])
 
     if "apps" in c["pause"] and c["apps"]:
         groups = {}
@@ -258,7 +259,7 @@ def candidates(c, procs=None):
         if docker:
             ids = run([docker, "ps", "-q", "--filter", "status=running"], timeout=10).split()
             if ids:
-                out.append({"key": "docker", "name": "Contenedores de Docker (%d)" % len(ids), "what": "docker",
+                out.append({"key": "docker", "name": T("Contenedores de Docker (%d)") % len(ids), "what": "docker",
                             "containers": ids, "docker": docker, "mb": 0})
     return out
 
@@ -338,6 +339,34 @@ def resume(recs, why):
     return kept
 
 
+def pausable(pid, c):
+    """(item, None) with what would be paused for this pid, or (None, why not). Only what the guard
+    itself may touch: the user switched it on and chose the kinds."""
+    if not c["enabled"]:
+        return None, "the memory guard is off: the user can turn it on in Macman, under Freeze protection"
+    if any(pid == p["pid"] for r in load(STATE_FILE, []) if r["how"] == "stop" for p in r.get("pids", [])):
+        return None, "already paused"
+    item = next((i for i in candidates(c) if pid in i.get("pids", [])), None)
+    return (item, None) if item else (None, "the guard may not pause this process (in use, protected, too small, "
+                                            "or of a kind the user did not allow)")
+
+
+def pause_one(pid, c, why):
+    """Pause what `pausable` returns for this pid. Like any other pause, it is undone by itself."""
+    with locked():
+        item, no = pausable(pid, c)
+        if not item:
+            return {"refused": no}
+        state = load(STATE_FILE, [])
+        rec = act(item, "stop", state)
+        save(STATE_FILE, state)
+        if not rec:
+            return {"refused": "it could not be paused"}
+        save(HISTORY_FILE, dict(load(HISTORY_FILE, {}), **{item["key"]: time.time()}))
+    agents.log("guard: paused %s (%d MB, %s)" % (rec["name"], rec["mb"], why))
+    return {"paused": rec["name"], "pids": [p["pid"] for p in rec["pids"]], "mb": rec["mb"]}
+
+
 def resume_all(why):
     """Undo everything now (the app, the terminal, or Macman being removed)."""
     with locked():
@@ -356,8 +385,8 @@ def step(level, c):
         save(STATE_FILE, kept)
         back = [r for r in state if r["how"] == "stop" and r["key"] not in {k["key"] for k in kept}]
         if back:
-            agents.notify("Reanudé lo que había pausado", "%s: %s." % (
-                "La memoria volvió a la normalidad" if c["enabled"] else "El guardián está apagado", names(back)),
+            agents.notify(T("Reanudé lo que había pausado"), "%s: %s." % (
+                T("La memoria volvió a la normalidad") if c["enabled"] else T("El guardián está apagado"), names(back)),
                 "", "guard-ok", "info")
         return {"resumed": len(state) - len(kept), "paused": []}
     # anything paused for too long comes back, whatever the pressure
@@ -389,15 +418,15 @@ def step(level, c):
     save(HISTORY_FILE, {k: v for k, v in history.items() if now - v < 86400})
     stopped = [r for r in acted if r["how"] == "stop"]
     if stopped:
-        agents.notify("Pausé %d %s para evitar un bloqueo" % (len(stopped), "cosa" if len(stopped) == 1 else "cosas"),
-                      "%s. Se reanudan solas cuando baje la presión (máx. %d min)." % (names(stopped), c["max_s"] // 60),
+        agents.notify(T("Pausé %d %s para evitar un bloqueo") % (len(stopped), T("cosa") if len(stopped) == 1 else T("cosas")),
+                      T("%s. Se reanudan solas cuando baje la presión (máx. %d min).") % (names(stopped), c["max_s"] // 60),
                       "", "guard", "warn")
     return {"paused": [{"name": r["name"], "how": r["how"], "mb": r["mb"]} for r in acted]}
 
 
 def names(recs):
     parts = ["%s (%.1f GB)" % (r["name"], r["mb"] / 1024) if r.get("mb") else r["name"] for r in recs[:3]]
-    return ", ".join(parts) + (" y %d más" % (len(recs) - 3) if len(recs) > 3 else "")
+    return ", ".join(parts) + (T(" y %d más") % (len(recs) - 3) if len(recs) > 3 else "")
 
 
 def reserve(mem_level, disk_gb, c):
@@ -411,8 +440,8 @@ def reserve(mem_level, disk_gb, c):
         os.remove(RESERVE_FILE)
         open(RESERVE_STAMP, "w").close()
         agents.log("guard: released the %d GB disk reserve (disk %d GB, memory level %d)" % (c["reserve_gb"], disk_gb, mem_level))
-        agents.notify("Liberé %d GB de reserva" % c["reserve_gb"],
-                      "Espacio de emergencia para que macOS pueda seguir usando el disco como memoria.", "", "reserve", "info")
+        agents.notify(T("Liberé %d GB de reserva") % c["reserve_gb"],
+                      T("Espacio de emergencia para que macOS pueda seguir usando el disco como memoria."), "", "reserve", "info")
         return {"reserve": "released"}
     released = os.path.getmtime(RESERVE_STAMP) if os.path.exists(RESERVE_STAMP) else 0
     if not have and mem_level == 0 and disk_gb >= c["disk_swap_min"] + c["reserve_gb"] + 10 and time.time() - released > 6 * 3600:

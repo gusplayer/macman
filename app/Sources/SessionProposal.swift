@@ -20,29 +20,29 @@ struct SessionProposal {
         self.init(a, found)
     }
 
-    var button: String { action == .go ? "Ir" : (sessions.count == 1 ? "Cerrar \(sessions[0].title == nil ? sessions[0].project : "la sesión")" : "Cerrar las \(sessions.count)") }
+    var button: String { action == .go ? L("Ir") : (sessions.count == 1 ? L("Cerrar \(sessions[0].title == nil ? sessions[0].project : L("la sesión"))") : L("Cerrar las \(sessions.count)")) }
 
     /// From what the app knows, not from what the assistant says: two sessions can share a project.
     func question(now: Date = Date()) -> String {
         func about(_ s: LiveSession) -> String {
             var facts: [String] = (s.title == nil ? [] : [s.project]) + (s.provider == .codex ? ["Codex"] : [])
-            if let o = s.startedAt { facts.append("abierta hace " + fmtSpan(max(0, Int((now.timeIntervalSince1970 - o / 1000).rounded())))) }
-            if s.isBusy { facts.append("**trabajando ahora: se interrumpirá**") }
-            else if s.isWaiting { facts.append("**espera tu respuesta**") }
-            else if let q = s.since { facts.append("sin uso desde hace " + fmtSpan(max(0, Int(now.timeIntervalSince(q).rounded())))) }
+            if let o = s.startedAt { facts.append(L("abierta hace ") + fmtSpan(max(0, Int((now.timeIntervalSince1970 - o / 1000).rounded())))) }
+            if s.isBusy { facts.append(L("**trabajando ahora: se interrumpirá**")) }
+            else if s.isWaiting { facts.append(L("**espera tu respuesta**")) }
+            else if let q = s.since { facts.append(L("sin uso desde hace ") + fmtSpan(max(0, Int(now.timeIntervalSince(q).rounded())))) }
             return "**\(s.label)**" + (facts.isEmpty ? "" : " (" + facts.joined(separator: ", ") + ")")
         }
-        if action == .go { return "Ir a " + about(sessions[0]) }
+        if action == .go { return L("Ir a ") + about(sessions[0]) }
         if sessions.count > 3 {              // too many to describe on the island: what matters goes first
             let busy = sessions.filter(\.isBusy).count, waiting = sessions.filter(\.isWaiting).count
             var warn: [String] = []
-            if busy > 0 { warn.append(busy == 1 ? "1 está trabajando y se interrumpirá" : "\(busy) están trabajando y se interrumpirán") }
-            if waiting > 0 { warn.append(waiting == 1 ? "1 espera tu respuesta" : "\(waiting) esperan tu respuesta") }
-            return "¿Cierro estas \(sessions.count) sesiones? " + (warn.isEmpty ? "" : "**" + warn.joined(separator: "; ") + ".** ") + sessions.map(\.label).joined(separator: ", ")
-                + ". Las conversaciones quedan guardadas."
+            if busy > 0 { warn.append(busy == 1 ? L("1 está trabajando y se interrumpirá") : L("\(busy) están trabajando y se interrumpirán")) }
+            if waiting > 0 { warn.append(waiting == 1 ? L("1 espera tu respuesta") : L("\(waiting) esperan tu respuesta")) }
+            return L("¿Cierro estas \(sessions.count) sesiones? ") + (warn.isEmpty ? "" : "**" + warn.joined(separator: "; ") + ".** ") + sessions.map(\.label).joined(separator: ", ")
+                + L(". Las conversaciones quedan guardadas.")
         }
-        return (sessions.count == 1 ? "¿Cierro " : "¿Cierro estas \(sessions.count) sesiones? ") + sessions.map(about).joined(separator: ", ") + (sessions.count == 1 ? "?" : ".")
-            + " La conversación queda guardada."
+        return (sessions.count == 1 ? L("¿Cierro ") : L("¿Cierro estas \(sessions.count) sesiones? ")) + sessions.map(about).joined(separator: ", ") + (sessions.count == 1 ? "?" : ".")
+            + L(" La conversación queda guardada.")
     }
 
     /// Closes the ones that are still the same session. `resume`: the commands that bring them back.
@@ -50,13 +50,13 @@ struct SessionProposal {
         let root = Paths.root, open = IslandController.shared.model.sessions
         var closed: [String] = [], resume: [String] = [], problem: String?
         for s in sessions {
-            guard open.contains(where: { $0.id == s.id && $0.pid == s.pid }) else { problem = "\(s.project) ya no estaba abierta."; continue }
+            guard open.contains(where: { $0.id == s.id && $0.pid == s.pid }) else { problem = L("\(s.project) ya no estaba abierta."); continue }
             let data = await Task.detached { Store.run(root, ["session", "close", String(s.pid)]) }.value
             let r = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            if r["ok"] as? Bool == true { closed.append(s.label); (r["resume"] as? String).map { resume.append($0) } } else { problem = r["error"] as? String ?? "No pude cerrar \(s.project)." }
+            if r["ok"] as? Bool == true { closed.append(s.label); (r["resume"] as? String).map { resume.append($0) } } else { problem = r["error"] as? String ?? L("No pude cerrar \(s.project).") }
         }
         Store.shared.refreshFull()
-        let done = closed.isEmpty ? nil : (closed.count == 1 ? "Cerré **\(closed[0])**." : "Cerré \(closed.count) sesiones: \(closed.joined(separator: ", ")).")
+        let done = closed.isEmpty ? nil : (closed.count == 1 ? L("Cerré **\(closed[0])**.") : L("Cerré \(closed.count) sesiones: \(closed.joined(separator: ", "))."))
         return ([done, problem].compactMap { $0 }.joined(separator: " "), problem == nil, resume.joined(separator: "\n"))
     }
 }

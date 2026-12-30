@@ -5,7 +5,7 @@ import SwiftUI
 // `claude` CLI (print mode, stream-json) or `codex exec --json` (ChatGPT login), with only the
 // mac-care MCP tools and a plain-language system prompt.
 // The assistant only reads: the two tools that change something
-// (stop_process, clean_regenerable) are denied, and actions go through the app's own buttons. So do
+// (chatDeniedTools) are denied, and actions go through the app's own buttons. So do
 // the changes it proposes for the island (IslandProposal.swift) and the sessions to close (SessionProposal.swift).
 
 struct ChatMessage: Identifiable {
@@ -20,34 +20,39 @@ struct ChatMessage: Identifiable {
 }
 
 let toolLabels: [String: String] = [
-    "mac_health": "revisando la salud del Mac",
-    "top_apps": "mirando qué apps consumen más",
-    "list_agents": "mirando las sesiones de IA",
-    "ai_usage": "calculando el gasto de IA",
-    "plan_limits": "consultando los límites del plan",
-    "metrics_history": "leyendo el historial",
-    "recommendations": "preparando consejos",
-    "disk_report": "analizando el disco",
-    "recent_alerts": "leyendo los avisos",
-    "crash_history": "revisando reinicios",
-    "process_info": "investigando un proceso",
-    "stop_process": "preparando detener un proceso",
-    "clean_regenerable": "preparando la limpieza",
-    "explore_docker": "revisando Docker",
-    "explore_databases": "revisando las bases de datos",
-    "explore_projects": "revisando tus proyectos",
-    "security_audit": "revisando la seguridad",
-    "explore_ports": "revisando los puertos",
-    "explore_worktrees": "revisando las copias de trabajo",
-    "mac_specs": "leyendo las características del Mac",
-    "disk_space": "midiendo el disco",
-    "smart_care_report": "leyendo el informe semanal",
-    "island_settings": "leyendo los ajustes de la isla",
-    "propose_island": "preparando cambios en la isla",
-    "propose_sessions": "buscando esa sesión",
+    "mac_health": L("revisando la salud del Mac"),
+    "top_apps": L("mirando qué apps consumen más"),
+    "list_agents": L("mirando las sesiones de IA"),
+    "ai_usage": L("calculando el gasto de IA"),
+    "plan_limits": L("consultando los límites del plan"),
+    "metrics_history": L("leyendo el historial"),
+    "recommendations": L("preparando consejos"),
+    "disk_report": L("analizando el disco"),
+    "recent_alerts": L("leyendo los avisos"),
+    "crash_history": L("revisando reinicios"),
+    "process_info": L("investigando un proceso"),
+    "stop_process": L("preparando detener un proceso"),
+    "clean_regenerable": L("preparando la limpieza"),
+    "pause_process": L("preparando una pausa"),
+    "resume_process": L("preparando reanudar lo pausado"),
+    "explore_docker": L("revisando Docker"),
+    "explore_databases": L("revisando las bases de datos"),
+    "explore_projects": L("revisando tus proyectos"),
+    "security_audit": L("revisando la seguridad"),
+    "explore_ports": L("revisando los puertos"),
+    "explore_worktrees": L("revisando las copias de trabajo"),
+    "mac_specs": L("leyendo las características del Mac"),
+    "disk_space": L("midiendo el disco"),
+    "smart_care_report": L("leyendo el informe semanal"),
+    "island_settings": L("leyendo los ajustes de la isla"),
+    "propose_island": L("preparando cambios en la isla"),
+    "propose_sessions": L("buscando esa sesión"),
 ]
 
-let chatSystemPrompt = """
+/// The tools that change something: in the app, actions go through its own buttons.
+let chatDeniedTools = ["stop_process", "clean_regenerable", "pause_process", "resume_process"]
+
+let chatSystemPrompt = L("""
 Eres Macman, el vigilante de este Mac. Hablas con una persona que puede no ser técnica.
 - Responde en español, claro y breve: primero la respuesta, luego 1-3 pasos concretos. Evita jerga; si usas un término técnico, explícalo en pocas palabras.
 - Formato: texto y listas cortas con guiones; **negritas** para lo importante. Nunca uses tablas ni encabezados (la ventana no los muestra).
@@ -56,7 +61,7 @@ Eres Macman, el vigilante de este Mac. Hablas con una persona que puede no ser t
 - Solo puedes consultar: no detienes procesos ni borras nada. Para actuar, indica el botón de la app: **Espacio → Liberar espacio** para limpiar, **Sesiones → Detener** (o Pausar/Cerrar) para procesos y sesiones de IA.
 - Sí puedes personalizar la isla (la barra negra de arriba): qué medidores se ven y en qué lado, las caras, el estilo, los botones, los avisos y el perfil (Normal, Programar, Reunión, Batería). Mira primero island_settings y llama a propose_island solo con lo que cambia. No se aplica solo: la app muestra el cambio con un botón **Aplicar**; dilo en una frase corta, sin repetir la lista. Si piden algo que esas opciones no permiten, dilo y ofrece lo más parecido.
 - Si piden cerrar sesiones de Claude o Codex, o ir a una, averigua cuáles en list_agents (age_s: cuánto llevan abiertas; idle_s: cuánto sin uso) y llama a propose_sessions con sus pid. No se cierran solas: la app enseña el botón para confirmarlo; dilo en una frase. Ten en cuenta lo que se acaba de hablar: «la más antigua», «esa» o «la segunda» se refieren a eso. Si hay una lectura razonable, propónla en vez de preguntar.
-"""
+""")
 
 /// Paths of CLIs found through the login shell (slow), kept for the app's lifetime.
 enum BinaryCache {
@@ -164,7 +169,7 @@ final class ChatStore: ObservableObject {
         let shown = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !shown.isEmpty, !running else { return }
         messages.append(ChatMessage(role: .user, text: shown))
-        let text = context.map { "[El usuario está viendo la sección «\($0)» de Macman.]\n" + shown } ?? note.map { "[\($0)]\n" + shown } ?? shown
+        let text = context.map { L("[El usuario está viendo la sección «\($0)» de Macman.]\n") + shown } ?? note.map { "[\($0)]\n" + shown } ?? shown
         running = true
         unknown = nil
         runId += 1
@@ -176,8 +181,8 @@ final class ChatStore: ObservableObject {
             guard let bin else {
                 running = false
                 messages.append(ChatMessage(role: .notice, text: codex
-                    ? "No encontré Codex en este Mac. Instálalo con: brew install codex (y luego codex login)."
-                    : "No encontré Claude Code en este Mac. Instálalo desde claude.com/claude-code y vuelve a intentarlo."))
+                    ? L("No encontré Codex en este Mac. Instálalo con: brew install codex (y luego codex login).")
+                    : L("No encontré Claude Code en este Mac. Instálalo desde claude.com/claude-code y vuelve a intentarlo.")))
                 return
             }
             launch(bin: bin, text: text, run: run)
@@ -199,7 +204,7 @@ final class ChatStore: ObservableObject {
             // codex exec: no system-prompt flag, so the instructions open the first turn; the
             // mac-care server is injected with -c and the user's own config/MCPs are ignored.
             // Read-only: Codex's own shell tools are switched off (features shell_tool and
-            // unified_exec), the sandbox is read-only in case one remains, and the two mac-care
+            // unified_exec), the sandbox is read-only in case one remains, and the mac-care
             // tools that change something are disabled. `sandbox_mode` goes through -c because
             // `exec resume` has no -s flag. The prompt goes after `--` so a leading "-" is text.
             let effort = ["haiku": "low", "sonnet": "medium", "opus": "high"][model] ?? "medium"
@@ -208,20 +213,20 @@ final class ChatStore: ObservableObject {
                           "-c", "sandbox_mode=\"read-only\"",
                           "-c", "mcp_servers.mac-care.command=\"\(Paths.python)\"",
                           "-c", "mcp_servers.mac-care.args=[\"-I\",\"-B\",\"\(root)/bin/mcp_server.py\",\"--app\"]",
-                          "-c", "mcp_servers.mac-care.disabled_tools=[\"stop_process\",\"clean_regenerable\"]",
+                          "-c", "mcp_servers.mac-care.disabled_tools=[\"\(chatDeniedTools.joined(separator: "\",\""))\"]",
                           "-c", "approval_policy=\"never\"",
                           "-c", "model_reasoning_effort=\"\(effort)\""]
             if let tid = sessionIds[account] {
                 args = ["exec", "resume"] + common + ["--", tid, text]
             } else {
-                args = ["exec", "-C", cwd] + common + ["--", chatSystemPrompt + "\n\nPregunta: " + text]
+                args = ["exec", "-C", cwd] + common + ["--", chatSystemPrompt + L("\n\nPregunta: ") + text]
             }
         } else {
-            // Only the mac-care tools, minus the two that change something (deny wins over allow).
+            // Only the mac-care tools, minus the ones that change something (deny wins over allow).
             // The prompt goes last, after `--`, so a message starting with "-" is not a flag.
             args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                     "--model", model, "--tools", "", "--allowedTools", "mcp__mac-care",
-                    "--disallowedTools", "mcp__mac-care__stop_process", "mcp__mac-care__clean_regenerable",
+                    "--disallowedTools"] + chatDeniedTools.map { "mcp__mac-care__" + $0 } + [
                     "--mcp-config", mcpConfig, "--strict-mcp-config", "--setting-sources", "",
                     "--system-prompt", chatSystemPrompt]
             if let sid = sessionIds[account] { args += ["--resume", sid] }
@@ -279,7 +284,7 @@ final class ChatStore: ObservableObject {
             process = p
         } catch {
             running = false
-            messages[messages.count - 1].text = "No pude iniciar \(isCodex ? "Codex" : "Claude"): \(error.localizedDescription)"
+            messages[messages.count - 1].text = L("No pude iniciar \(isCodex ? "Codex" : "Claude"): \(error.localizedDescription)")
         }
     }
 
@@ -328,7 +333,7 @@ final class ChatStore: ObservableObject {
             if let tid = e["thread_id"] as? String { sessionIds[account] = tid }
         case "item.started":
             if let item = e["item"] as? [String: Any], item["type"] as? String == "mcp_tool_call" {
-                addTool(item["tool"] as? String ?? "herramienta", item["arguments"])
+                addTool(item["tool"] as? String ?? L("herramienta"), item["arguments"])
             }
         case "item.completed":
             if let item = e["item"] as? [String: Any], item["type"] as? String == "agent_message",
@@ -337,10 +342,10 @@ final class ChatStore: ObservableObject {
                 appendText(t)
             }
         case "turn.failed":
-            let msg = (e["error"] as? [String: Any])?["message"] as? String ?? "Codex devolvió un error."
+            let msg = (e["error"] as? [String: Any])?["message"] as? String ?? L("Codex devolvió un error.")
             let auth = msg.contains("401") || msg.lowercased().contains("unauthorized")
             messages.append(ChatMessage(role: .notice,
-                                        text: auth ? "La sesión de ChatGPT (Codex) venció." : msg,
+                                        text: auth ? L("La sesión de ChatGPT (Codex) venció.") : msg,
                                         signInAccount: auth ? ChatStore.codexAccount : nil))
         default:
             break
@@ -373,11 +378,11 @@ final class ChatStore: ObservableObject {
             }
         case "result":
             if e["is_error"] as? Bool == true || (e["subtype"] as? String ?? "success") != "success" {
-                let msg = e["result"] as? String ?? "Claude devolvió un error."
+                let msg = e["result"] as? String ?? L("Claude devolvió un error.")
                 let lower = msg.lowercased()
                 let auth = lower.contains("login") || lower.contains("auth") || lower.contains("401")
                 messages.append(ChatMessage(role: .notice,
-                                            text: auth ? "La cuenta \(account) de Claude no tiene sesión activa." : msg,
+                                            text: auth ? L("La cuenta \(account) de Claude no tiene sesión activa.") : msg,
                                             signInAccount: auth ? account : nil))
             }
         default:
@@ -395,7 +400,7 @@ final class ChatStore: ObservableObject {
             await Store.shared.loadFull()
             guard run == runId, let i = messages.firstIndex(where: { $0.id == id }) else { return }
             messages[i].sessions = SessionProposal(args, open: IslandController.shared.model.sessions)
-            if messages[i].sessions == nil { messages[i].text += "\n\nNo puedo enseñarte el botón: esa sesión no está en una terminal. Mírala en Sesiones de IA." }
+            if messages[i].sessions == nil { messages[i].text += L("\n\nNo puedo enseñarte el botón: esa sesión no está en una terminal. Mírala en Sesiones de IA.") }
             ended()
         }
     }
@@ -404,8 +409,8 @@ final class ChatStore: ObservableObject {
         running = false
         if let i = messages.indices.last, messages[i].role == .assistant, messages[i].text.isEmpty, messages[i].tools.isEmpty {
             messages[i].text = isCodex
-                ? "No hubo respuesta. Revisa que Codex tenga sesión iniciada (en Terminal: codex login)."
-                : "No hubo respuesta. Revisa que la cuenta \(account) tenga sesión iniciada en Claude Code."
+                ? L("No hubo respuesta. Revisa que Codex tenga sesión iniciada (en Terminal: codex login).")
+                : L("No hubo respuesta. Revisa que la cuenta \(account) tenga sesión iniciada en Claude Code.")
         }
     }
 }
@@ -501,7 +506,7 @@ struct ChatView: View {
                 Button("Equilibrado") { chat.model = "sonnet" }
                 Button("Potente") { chat.model = "opus" }
             } label: {
-                Text(["haiku": "Rápido", "sonnet": "Equilibrado", "opus": "Potente"][chat.model] ?? chat.model)
+                Text(["haiku": L("Rápido"), "sonnet": L("Equilibrado"), "opus": L("Potente")][chat.model] ?? chat.model)
             }
             .menuStyle(.borderlessButton).fixedSize().help("Modelo")
             Button { chat.newConversation() } label: { Image(systemName: "square.and.pencil") }
@@ -514,9 +519,9 @@ struct ChatView: View {
         let id = store.identity(a)
         var parts = [(id.isCodex ? "ChatGPT · " : "Claude · ") + (id.isCodex ? (id.plan ?? id.name) : id.name)]
         if !ready(a) {
-            parts.append(limits[a]?.status == "expired" ? "sesión vencida" : "sin sesión")
+            parts.append(limits[a]?.status == "expired" ? L("sesión vencida") : L("sin sesión"))
         } else if let w = limits[a]?.windows?["seven_day"] {
-            parts.append("semana \(w.used_pct)%")
+            parts.append(L("semana \(w.used_pct)%"))
         }
         return parts.joined(separator: " · ")
     }
@@ -549,9 +554,9 @@ struct ChatView: View {
             Text("Pregúntame sobre tu Mac").font(.title3.weight(.semibold))
             Text("Respondo con datos reales de este Mac y puedo ayudarte a liberar espacio, cerrar lo que sobra, entender qué pasa o personalizar la isla. Uso tu propia suscripción (\(store.identity(chat.account).name)).")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text("Sobre \(section.rawValue)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
+            Text("Sobre \(section.title)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
             ForEach(section.suggestions, id: \.self) { s in
-                Button { if ready(chat.account) { chat.send(s, context: section.rawValue) } } label: {
+                Button { if ready(chat.account) { chat.send(s, context: section.title) } } label: {
                     Text(s).frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m)
                         .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.row))
                 }
@@ -571,7 +576,7 @@ struct ChatView: View {
             if !m.text.isEmpty || !m.tools.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     if !m.tools.isEmpty {
-                        DisclosureGroup("Consultó \(Set(m.tools).count) \(Set(m.tools).count == 1 ? "fuente" : "fuentes")") {
+                        DisclosureGroup("Consultó \(Set(m.tools).count) \(Set(m.tools).count == 1 ? L("fuente") : L("fuentes"))") {
                             VStack(alignment: .leading, spacing: 2) {
                                 ForEach(Array(Set(m.tools)).sorted(), id: \.self) { t in
                                     Label(t, systemImage: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
@@ -604,7 +609,7 @@ struct ChatView: View {
             if useContext {
                 HStack(spacing: 4) {
                     Image(systemName: section.icon)
-                    Text("Viendo: \(section.rawValue)")
+                    Text("Viendo: \(section.title)")
                     Button { useContext = false } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
                 }
                 .font(.caption).foregroundStyle(.secondary)
@@ -634,14 +639,14 @@ struct ChatView: View {
         router.pendingQuestion = nil
         if !ready(chat.account), let b = bestAccount { chat.account = b }
         chat.newConversation()
-        chat.send(q, context: section.rawValue)
+        chat.send(q, context: section.title)
     }
 
     private func send() {
         guard ready(chat.account) else { return }
         let t = input
         input = ""
-        chat.send(t, context: useContext ? section.rawValue : nil)
+        chat.send(t, context: useContext ? section.title : nil)
     }
 }
 

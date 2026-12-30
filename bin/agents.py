@@ -26,6 +26,7 @@ import sys
 
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 import time
+import zlib
 
 HOME = os.path.expanduser("~")
 # system tools must print "0.3", not "0,3", whatever the user's language (ps, top, du…)
@@ -33,6 +34,9 @@ os.environ["LC_ALL"] = "C"
 os.environ.pop("LANG", None)
 BREW = "/opt/homebrew" if os.path.isdir("/opt/homebrew") else "/usr/local"   # Apple Silicon vs Intel
 BIN_DIR = os.path.dirname(os.path.realpath(__file__))
+if BIN_DIR not in sys.path:
+    sys.path.insert(0, BIN_DIR)
+from i18n import T  # noqa: E402
 LOG_FILE = os.path.join(HOME, "Library", "Logs", "mac-care.log")
 
 
@@ -76,7 +80,7 @@ CODEX_DIR = os.path.join(HOME, ".codex", "sessions")
 STATE = os.path.join(HOME, "Library", "Application Support", "mac-care")
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 CACHE_FILE = os.path.join(STATE, "usage-cache.json")
-CACHE_VERSION = 5   # bump when what is read from a transcript, or which ones, changes
+CACHE_VERSION = 6   # bump when what is read from a transcript, or which ones, changes
 SESSION_RE = re.compile(r"CLAUDE_CODE_SESSION_ID=([0-9a-f-]{36})")
 CONFIG_RE = re.compile(r"CLAUDE_CONFIG_DIR=(\S+)")
 
@@ -152,10 +156,12 @@ _PRICES = {}
 def price_for(model):
     """Prices of a model id: its own key in pricing.json, with or without a date suffix. A model
     that is not listed yet gets the newest one of its family, marked "estimated" (a prefix match
-    used to charge Opus 5.6 as Opus 5, 50 % too much). None for an unknown family."""
+    used to charge Opus 5.6 as Opus 5, 50 % too much). None for an unknown family.
+    "model#fast" and "model#long" (see price_key) are the same model at its other price."""
     if model in _PRICES:
         return _PRICES[model]
-    name = re.sub(r"\[[^\]]*\]$", "", model or "")          # "claude-opus-5-6[1m]"
+    name, _, rate = (model or "").partition("#")
+    name = re.sub(r"\[[^\]]*\]$", "", name)          # "claude-opus-5-6[1m]"
     best, estimated = re.sub(r"[-@]\d{8}$", "", name), False
     if name in PRICING:
         best = name
@@ -168,10 +174,26 @@ def price_for(model):
     if best:
         p = dict(PRICING[best], estimated=estimated)
         p.setdefault("cache_read", p["input"] * 0.1)
+        if rate:
+            other = p.get(rate)
+            if other:
+                p.update(input=other["input"], output=other["output"], cache_read=p["cache_read"] * other["input"] / p["input"])
+            else:
+                p["estimated"] = True       # a rate without a listed price: the normal one
         p.setdefault("cache_write_5m", p["input"] * 1.25)
         p.setdefault("cache_write_1h", p["input"] * 2.0)
     _PRICES[model] = p
     return p
+
+
+def price_key(model, usage):
+    """The model as the buckets name it: with "#fast" (fast mode) or "#long" (a prompt over the size
+    from which that model charges more), when the request was billed at that other price."""
+    if usage.get("speed") == "fast":
+        return model + "#fast"
+    over = ((price_for(model) or {}).get("long") or {}).get("over")
+    prompt = sum(usage.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+    return model + "#long" if over and prompt > over else model
 
 
 def cost(t, model):
@@ -192,9 +214,14 @@ def parse_ts(s):
         return None
 
 
-def scan_claude_file(path):
+def id_hash(message_id):
+    return zlib.crc32(message_id.encode())      # the cache keeps one per message: a number, not 28 letters
+
+
+def scan_claude_file(path, skip=()):
     """Usage of one transcript, bucketed by hour and model. Messages are deduplicated by id
-    (Claude Code writes one line per content block; the last line carries the final usage)."""
+    (Claude Code writes one line per content block; the last line carries the final usage).
+    `skip`: hashes of messages that another transcript already counts."""
     last = {}
     cwd = None
     with open(path, errors="replace") as fh:
@@ -212,22 +239,26 @@ def scan_claude_file(path):
             if not isinstance(m, dict) or not m.get("usage") or m.get("model") in (None, "<synthetic>"):
                 continue
             last[m.get("id") or "line-%d" % len(last)] = (d.get("timestamp"), m["model"], m["usage"])
-    buckets, ctx, last_ts = {}, 0, 0
-    for ts, model, u in last.values():
+    buckets, ctx, last_ts, ids = {}, 0, 0, []
+    for mid, (ts, model, u) in last.items():
         t = parse_ts(ts) or os.path.getmtime(path)
-        cc = u.get("cache_creation") or {}
-        w1h = cc.get("ephemeral_1h_input_tokens", 0) or 0
-        w5m = (u.get("cache_creation_input_tokens", 0) or 0) - w1h
-        key = "%d|%s" % (int(t // 3600), model)
-        b = buckets.setdefault(key, [0, 0, 0, 0, 0, 0])
-        for i, v in enumerate((u.get("input_tokens", 0), u.get("output_tokens", 0),
-                               u.get("cache_read_input_tokens", 0), w5m, w1h, 1)):
-            b[i] += v or 0
         if t >= last_ts:
             last_ts = t
             ctx = (u.get("input_tokens", 0) or 0) + (u.get("cache_read_input_tokens", 0) or 0) \
                 + (u.get("cache_creation_input_tokens", 0) or 0)
-    return {"cwd": cwd, "buckets": buckets, "ctx": ctx, "last_ts": last_ts}
+        if not mid.startswith("line-"):
+            ids.append(id_hash(mid))
+            if ids[-1] in skip:
+                continue
+        cc = u.get("cache_creation") or {}
+        w1h = cc.get("ephemeral_1h_input_tokens", 0) or 0
+        w5m = (u.get("cache_creation_input_tokens", 0) or 0) - w1h
+        key = "%d|%s" % (int(t // 3600), price_key(model, u))
+        b = buckets.setdefault(key, [0, 0, 0, 0, 0, 0])
+        for i, v in enumerate((u.get("input_tokens", 0), u.get("output_tokens", 0),
+                               u.get("cache_read_input_tokens", 0), w5m, w1h, 1)):
+            b[i] += v or 0
+    return {"cwd": cwd, "buckets": buckets, "ctx": ctx, "last_ts": last_ts, "ids": ids}
 
 
 def scan_codex_file(path):
@@ -288,6 +319,24 @@ def session_of(path):
     return os.path.basename(head) if sub else os.path.basename(path)[:-6]
 
 
+def count_once(index):
+    """A resumed or forked session starts with a copy of the messages it continues, and they would be
+    paid twice: each message belongs to the oldest transcript that has it, and the others are read
+    again without it. True if something changed."""
+    changed, seen = False, set()
+    for path in sorted((p for p, e in index.items() if e.get("ids")), key=lambda p: (index[p]["born"], p)):
+        e = index[path]
+        copied = seen.intersection(e["ids"])
+        seen.update(e["ids"])
+        if sorted(copied) != e.get("copied", []):
+            try:
+                e = dict(e, buckets=scan_claude_file(path, copied)["buckets"], copied=sorted(copied))
+            except OSError:       # deleted meanwhile
+                continue
+            index[path], changed = e, True
+    return changed
+
+
 def _load_index(files=None):
     on_disk = files is not None
     if files is None:
@@ -318,12 +367,14 @@ def _load_index(files=None):
             if not hit or hit.get("sig") != sig:
                 scan = scan_claude_file(path) if tool == "claude" else scan_codex_file(path)
                 session = session_of(path) if tool == "claude" else os.path.basename(path)[:-6]
-                hit = dict(scan, sig=sig, tool=tool, session=session, sub="/subagents/" in path, account=acct)
+                hit = dict(scan, sig=sig, tool=tool, session=session, sub="/subagents/" in path, account=acct,
+                           born=getattr(st, "st_birthtime", st.st_mtime))
                 changed = True
         except OSError:       # deleted meanwhile
             continue
         out[path] = hit
     if changed or len(out) != len(files):
+        count_once(out)
         save_json(CACHE_FILE, {"v": CACHE_VERSION, "files": out})
     return out
 
@@ -480,6 +531,16 @@ def is_remote_control(args):
     return args.split()[1:2] in (["remote-control"], ["rc"])
 
 
+def comm_name(comm):
+    """The last part of the path. Some processes write a title there instead, and it may have slashes of
+    its own: "puma 6.4 (tcp://0.0.0.0:3020) [api]" is "puma 6.4". A title without them stays whole:
+    "claude bg-spare" is not a session."""
+    head, slash, _ = comm.partition("/")
+    if slash and " " in head:
+        return head.rsplit(" ", 1)[0].strip() or comm
+    return comm.rsplit("/", 1)[-1]
+
+
 def processes():
     """pid -> {ppid, cpu, etime, name, session}; memory from top (physical footprint, MB)."""
     procs = {}
@@ -488,7 +549,7 @@ def processes():
         if len(parts) < 12:
             continue
         pid, ppid = int(parts[0]), int(parts[1])
-        name = parts[11].rsplit("/", 1)[-1]
+        name = comm_name(parts[11])
         procs[pid] = {"ppid": ppid, "cpu": float(parts[2]), "etime": parts[4], "path": parts[11], "start": " ".join(parts[6:11]),
                       "stopped": parts[5].startswith("T"),   # paused with SIGSTOP
                       "name": name, "mem": int(parts[3]) / 1024,   # resident; replaced by the footprint when readable
@@ -856,18 +917,18 @@ def limit_alerts(data, warn):
         if a.get("same_as"):
             continue
         names = [acct] + sorted(n for n, b in accounts.items() if b.get("same_as") == acct)
-        who = "Cuenta %s" % acct if len(names) == 1 else "Cuentas %s" % " y ".join(names)
-        for win, label in (("five_hour", "de 5 horas"), ("seven_day", "semanal")):
+        who = T("Cuenta %s") % acct if len(names) == 1 else T("Cuentas %s") % T(" y ").join(names)
+        for win, label in (("five_hour", T("de 5 horas")), ("seven_day", T("semanal"))):
             w = (a.get("windows") or {}).get(win)
             if not w or w.get("reset") or w["used_pct"] < warn:
                 continue
             full = w["used_pct"] >= 100
             key = re.sub(r"[^A-Za-z0-9_-]", "_", "limit-%s-%s-%d-%d" % (
                 acct, win, round((w.get("resets_at") or 0) / 600), 100 if full else warn))
-            text = "Se reinicia %s. " % fmt_reset(w["resets_at"]) if w.get("resets_at") else ""
-            out.append((key, "limit-%s-%s" % (acct, win), "%s: %s límite %s" % (
-                who, "llegó al" if full else "%d%% del" % w["used_pct"], label),
-                text + "Usa otra cuenta o deja las tareas pesadas para después."))
+            text = T("Se reinicia %s. ") % fmt_reset(w["resets_at"]) if w.get("resets_at") else ""
+            out.append((key, "limit-%s-%s" % (acct, win), T("%s: %s límite %s") % (
+                who, T("llegó al") if full else T("%d%% del") % w["used_pct"], label),
+                text + T("Usa otra cuenta o deja las tareas pesadas para después.")))
     return out
 
 
@@ -968,8 +1029,8 @@ def fmt_reset(ts):
     d = dt.datetime.fromtimestamp(ts)
     today = dt.date.today()
     if d.date() == today:
-        return "hoy %s" % d.strftime("%H:%M")
-    days = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+        return T("hoy %s") % d.strftime("%H:%M")
+    days = [T("lun"), T("mar"), T("mié"), T("jue"), T("vie"), T("sáb"), T("dom")]
     return "%s %d %s" % (days[d.weekday()], d.day, d.strftime("%H:%M"))
 
 
@@ -983,18 +1044,18 @@ def cmd_limits(refresh, as_json, serial=False, alerts=None):
         print(json.dumps(data, indent=2))
         return
     age = int(time.time() - data.get("checked", 0))
-    print("\033[1mLímites del plan por cuenta\033[0m (consultado hace %s)\n" % fmt_age(age))
+    print(T("\033[1mLímites del plan por cuenta\033[0m (consultado hace %s)\n") % fmt_age(age))
     if data.get("error"):
         print("  " + data["error"])
     for acct, a in sorted(data.get("accounts", {}).items()):
         head = "%s — %s, %s (%s)" % (acct, a.get("email") or "?", a.get("orgName") or "", a.get("subscriptionType") or "?")
         if not a.get("loggedIn"):
             how = "codex login" if a.get("provider") == "codex" else "claude auth login"
-            why = "sesión vencida" if a.get("status") == "expired" else "sin sesión"
-            print("  %s (%s): %s — inicia sesión con `%s` o desde la app" % (acct, a.get("email") or "?", why, how))
+            why = T("sesión vencida") if a.get("status") == "expired" else T("sin sesión")
+            print(T("  %s (%s): %s — inicia sesión con `%s` o desde la app") % (acct, a.get("email") or "?", why, how))
             continue
         print("  \033[1m%s\033[0m" % head)
-        for key, label in (("five_hour", "5 horas"), ("seven_day", "semana")):
+        for key, label in (("five_hour", T("5 horas")), ("seven_day", T("semana"))):
             w = (a.get("windows") or {}).get(key)
             if not w:
                 continue
@@ -1003,13 +1064,18 @@ def cmd_limits(refresh, as_json, serial=False, alerts=None):
             bar = "█" * (pct // 5) + "░" * (20 - pct // 5)
             extra = ""
             if w.get("reset"):
-                extra = "  (ya se reinició)"
+                extra = T("  (ya se reinició)")
             elif w.get("eta"):
-                extra = "  · a este ritmo llegas al límite %s" % fmt_reset(w["eta"])
-            print("    %-8s %s%s %3d%%\033[0m  se reinicia %s%s" % (label, color, bar, pct, fmt_reset(w["resets_at"]), extra))
+                extra = T("  · a este ritmo llegas al límite %s") % fmt_reset(w["eta"])
+            print(T("    %-8s %s%s %3d%%\033[0m  se reinicia %s%s") % (label, color, bar, pct, fmt_reset(w["resets_at"]), extra))
 
 
 # ---------- formatting ----------
+
+def status_text(status):
+    """A session's status to show: what the code compares is always the Spanish one."""
+    return T("inactiva") + status[len("inactiva"):] if status.startswith("inactiva") else T(status)
+
 
 def fmt_disk(mb):
     """Disk sizes as Finder and the app say them: GB of 1000 MB (memory is in GB of 1024)."""
@@ -1045,7 +1111,7 @@ def session_usage(index, sid, tool="claude"):
             tokens += t[0] + t[1] + t[2] + t[3] + t[4]
             msgs += t[5]
             if int(hour) > model_hour:
-                model, model_hour = m, int(hour)
+                model, model_hour = m.partition("#")[0], int(hour)
         if not e["sub"]:
             ctx, cwd = e["ctx"] or ctx, e["cwd"] or cwd
             transcript = path
@@ -1195,7 +1261,7 @@ def cmd_live(as_json):
     windows, accounts, codex = data["claude"], data["accounts"], data["codex"]
     tot_mem = sum(s["mem_mb"] + s["children_mem_mb"] for s in sessions)
     width = shutil.get_terminal_size((120, 40)).columns
-    print("\033[1mAgentes de IA en vivo\033[0m — %d sesiones de Claude Code, %s de RAM en total\n"
+    print(T("\033[1mAgentes de IA en vivo\033[0m — %d sesiones de Claude Code, %s de RAM en total\n")
           % (len(sessions), fmt_mem(tot_mem)))
 
     def lanzo(s):
@@ -1206,16 +1272,16 @@ def cmd_live(as_json):
 
     # (header, width, right-aligned, value, priority: lower survives longer on narrow terminals)
     cols = [
-        ("Sesión", 8, False, lambda s: s["session"][:8], 3),
-        ("Cuenta", 8, False, lambda s: s["account"], 0),
-        ("Proyecto", 26, False, lambda s: s["project"], 0),
-        ("Estado", 13, False, lambda s: s["status"], 0),
-        ("Edad", 8, True, lambda s: fmt_age(s["age_s"]), 4),
+        (T("Sesión"), 8, False, lambda s: s["session"][:8], 3),
+        (T("Cuenta"), 8, False, lambda s: s["account"], 0),
+        (T("Proyecto"), 26, False, lambda s: s["project"], 0),
+        (T("Estado"), 13, False, lambda s: status_text(s["status"]), 0),
+        (T("Edad"), 8, True, lambda s: fmt_age(s["age_s"]), 4),
         ("RAM", 7, True, lambda s: fmt_mem(s["mem_mb"] + s["children_mem_mb"]), 0),
-        ("Lanzó", 22, False, lanzo, 5),
+        (T("Lanzó"), 22, False, lanzo, 5),
         ("CPU", 5, True, lambda s: "%.0f%%" % (s["cpu"] + s["children_cpu"]), 1),
         ("Tokens", 7, True, lambda s: fmt_tok(s["tokens"]), 2),
-        ("Costo*", 8, True, lambda s: "$%.2f" % s["usd"], 0),
+        (T("Costo*"), 8, True, lambda s: "$%.2f" % s["usd"], 0),
         ("Ctx", 6, True, lambda s: fmt_tok(s["context_tokens"]), 1),
     ]
     while sum(c[1] + 1 for c in cols) > width and max(c[4] for c in cols) > 0:
@@ -1228,34 +1294,34 @@ def cmd_live(as_json):
         row = []
         for c in cols:
             text = cell(c[3](s), c[1], c[2])
-            row.append(color + text + "\033[0m" if c[0] == "Estado" else text)
+            row.append(color + text + "\033[0m" if c[0] == T("Estado") else text)
         print(" ".join(row))
     if orphan_list:
-        print("\n\033[1;33mProcesos que dejaron sesiones ya cerradas\033[0m")
+        print(T("\n\033[1;33mProcesos que dejaron sesiones ya cerradas\033[0m"))
         for o in orphan_list:
-            print(textwrap.fill("%s · %s · %s · desde %s · pids %s (%s)" % (
+            print(textwrap.fill(T("%s · %s · %s · desde %s · pids %s (%s)") % (
                 o["session"][:8], o["project"], fmt_mem(o["mem_mb"]), o["oldest"],
                 " ".join(map(str, o["pids"][:6])), ", ".join(o["names"][:4])),
                 width, initial_indent="  ", subsequent_indent="    "))
     w = windows
-    print("\n\033[1mGasto de Claude (equivalente API)*\033[0m")
-    print("  %-10s %10s %10s %10s" % ("", "5 h", "24 h", "7 días"))
+    print(T("\n\033[1mGasto de Claude (equivalente API)*\033[0m"))
+    print("  %-10s %10s %10s %10s" % ("", "5 h", "24 h", T("7 días")))
     print("  %-10s %10s %10s %10s" % ("total", "$%.2f" % w["5h"]["usd"], "$%.2f" % w["24h"]["usd"], "$%.2f" % w["7d"]["usd"]))
     for a, v in sorted(accounts.items(), key=lambda x: -x[1]["7d"]["usd"]):
         print("  %-10s %10s %10s %10s" % (a, "$%.2f" % v["5h"]["usd"], "$%.2f" % v["24h"]["usd"], "$%.2f" % v["7d"]["usd"]))
     if codex["7d"]["tokens"]:
-        print("  Codex: %s tokens en 24 h, %s en 7 días" % (fmt_tok(codex["24h"]["tokens"]), fmt_tok(codex["7d"]["tokens"])))
+        print(T("  Codex: %s tokens en 24 h, %s en 7 días") % (fmt_tok(codex["24h"]["tokens"]), fmt_tok(codex["7d"]["tokens"])))
     lim = data.get("limits", {}).get("accounts", {})
     if lim:
-        print("\n\033[1mLímites del plan\033[0m (mac-care limits --refresh para actualizar)")
+        print(T("\n\033[1mLímites del plan\033[0m (mac-care limits --refresh para actualizar)"))
         for acct, a in sorted(lim.items()):
             ws = a.get("windows") or {}
-            parts = ["%s %d%%" % (lbl, ws[k]["used_pct"]) for k, lbl in (("five_hour", "5 h"), ("seven_day", "semana")) if k in ws]
+            parts = ["%s %d%%" % (lbl, ws[k]["used_pct"]) for k, lbl in (("five_hour", "5 h"), ("seven_day", T("semana"))) if k in ws]
             if parts:
                 warn = " \033[31m⚠\033[0m" if any(ws[k]["used_pct"] >= 90 for k in ws) else ""
                 print("  %-10s %s%s" % (acct, " · ".join(parts), warn))
-    print("\n" + textwrap.fill("* Lo que costaría a precio de la API. Con suscripción no es lo que pagas: sirve para "
-                              "comparar sesiones y cuentas. Los límites del plan son por cuenta y por ventanas de 5 h.", width))
+    print("\n" + textwrap.fill(T("* Lo que costaría a precio de la API. Con suscripción no es lo que pagas: sirve para "
+                              "comparar sesiones y cuentas. Los límites del plan son por cuenta y por ventanas de 5 h."), width))
 
 
 def empty_use():
@@ -1287,11 +1353,11 @@ def usage_data(days, index=None):
             usd = cost(t, model)
             price = price_for(model)
             if price is None or price["estimated"]:
-                (unpriced if price is None else estimated).add(model)
+                (unpriced if price is None else estimated).add(model.replace("#", " "))
             acct = e.get("account", "?")
             day_account.setdefault(day, {})[acct] = day_account.get(day, {}).get(acct, 0) + usd
             project_account.setdefault(proj, {})[acct] = project_account.get(proj, {}).get(acct, 0) + usd
-            for table, k in ((by_day, day), (by_project, proj), (by_model, model), (by_account, e.get("account", "?"))):
+            for table, k in ((by_day, day), (by_project, proj), (by_model, model.partition("#")[0]), (by_account, e.get("account", "?"))):
                 r = table.setdefault(k, empty_use())
                 r["tokens"] += tok
                 r["usd"] += usd
@@ -1315,24 +1381,24 @@ def cmd_usage(days, as_json):
 
     def table(title, rows, sort_key):
         print("\n\033[1m%s\033[0m" % title)
-        print("  %-38s %10s %10s %8s %10s" % ("", "Costo*", "Tokens", "Msj", "Caché"))
+        print("  %-38s %10s %10s %8s %10s" % ("", T("Costo*"), "Tokens", T("Msj"), T("Caché")))
         for k, r in sorted(rows.items(), key=sort_key):
             hit = 100.0 * r["cache_read"] / r["input_all"] if r["input_all"] else 0
             print("  %-38.38s %10s %10s %8d %9.0f%%" % (k, "$%.2f" % r["usd"], fmt_tok(r["tokens"]), r["messages"], hit))
 
     total = sum(r["usd"] for r in by_day.values())
-    print("\033[1m## Uso de Claude Code — últimos %d días: $%.2f equivalentes API*\033[0m" % (days, total))
-    table("Por día", by_day, lambda x: x[0])
-    table("Por cuenta", by_account, lambda x: -x[1]["usd"])
-    table("Por proyecto", by_project, lambda x: -x[1]["usd"])
-    table("Por modelo", by_model, lambda x: -x[1]["usd"])
+    print(T("\033[1m## Uso de Claude Code — últimos %d días: $%.2f equivalentes API*\033[0m") % (days, total))
+    table(T("Por día"), by_day, lambda x: x[0])
+    table(T("Por cuenta"), by_account, lambda x: -x[1]["usd"])
+    table(T("Por proyecto"), by_project, lambda x: -x[1]["usd"])
+    table(T("Por modelo"), by_model, lambda x: -x[1]["usd"])
     if codex_day:
-        print("\n\033[1mCodex (tokens)\033[0m  " + " · ".join(
+        print(T("\n\033[1mCodex (tokens)\033[0m  ") + " · ".join(
             "%s %s" % (d[5:], fmt_tok(v)) for d, v in sorted(codex_day.items())))
     if data["estimated_models"] or data["unpriced_models"]:
-        print("\nSin precio propio en pricing.json: %s" % ", ".join(
-            ["%s (≈ su familia)" % m for m in data["estimated_models"]] + ["%s (cuenta $0)" % m for m in data["unpriced_models"]]))
-    print("\n* Precio de la API (pricing.json). \"Caché\" = parte de la entrada servida desde caché (más alto = más barato).")
+        print(T("\nSin precio propio en pricing.json: %s") % ", ".join(
+            [T("%s (≈ su familia)") % m for m in data["estimated_models"]] + [T("%s (cuenta $0)") % m for m in data["unpriced_models"]]))
+    print(T("\n* Precio de la API (pricing.json). \"Caché\" = parte de la entrada servida desde caché (más alto = más barato)."))
 
 
 def main():

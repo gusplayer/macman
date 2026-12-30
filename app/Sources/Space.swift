@@ -50,13 +50,13 @@ final class CleanEstimate {
 }
 
 let kindStyle: [String: (label: String, color: Color)] = [
-    "regenerable": ("Se regenera (incluye proyectos activos)", .teal),
-    "dev-data": ("Datos de desarrollo", .indigo),
-    "data": ("Tus datos", .blue),
-    "apps": ("Apps", .gray),
+    "regenerable": (L("Se regenera (incluye proyectos activos)"), .teal),
+    "dev-data": (L("Datos de desarrollo"), .indigo),
+    "data": (L("Tus datos"), .blue),
+    "apps": (L("Apps"), .gray),
     "system": ("macOS", Color(nsColor: .tertiaryLabelColor)),
-    "swap": ("Memoria en disco (swap)", .orange),
-    "unmeasured": ("Sin medir", Color(nsColor: .quaternaryLabelColor)),
+    "swap": (L("Memoria en disco (swap)"), .orange),
+    "unmeasured": (L("Sin medir"), Color(nsColor: .quaternaryLabelColor)),
 ]
 
 struct SpaceView: View {
@@ -79,7 +79,7 @@ struct SpaceView: View {
                 overview(d)
                 cleanCard(d)
                 QuarantineCard()
-                Card(title: "Qué ocupa tu disco", subtitle: "Toca una categoría para ver cómo liberarla.") {
+                Card(title: L("Qué ocupa tu disco"), subtitle: L("Toca una categoría para ver cómo liberarla.")) {
                     ForEach(d.categories) { c in row(c, total: d.used_mb) }
                 }
                 HStack(spacing: DS.Space.s) {
@@ -93,7 +93,7 @@ struct SpaceView: View {
                 }
                 if let error { Text(error).font(.caption).foregroundStyle(.orange) }
             } else if let error { LoadFailed(message: error) { Task { await load(refresh: false) } } } else {
-                LoadingSkeleton(title: "Midiendo el disco", detail: "La primera vez puede tardar unos minutos; después es al instante.", layout: .space)
+                LoadingSkeleton(title: L("Midiendo el disco"), detail: L("La primera vez puede tardar unos minutos; después es al instante."), layout: .space)
             }
         }
         .task { await load(refresh: false) }
@@ -198,7 +198,7 @@ struct SpaceView: View {
         store.busyAction = false
         if let msg = Store.errorMessage(data) {
             failed = true
-            result = "No pude revisar el disco: \(msg)"
+            result = L("No pude revisar el disco: \(msg)")
         } else if let data, let p = try? JSONDecoder().decode(CleanPlan.self, from: data) {
             plan = p
             chosen = Set(p.safe.map(\.key))
@@ -245,10 +245,10 @@ struct SpaceView: View {
                         CleanEstimate.shared.set(nil)       // what it said is no longer there
                         if let msg = Store.errorMessage(out) {
                             failed = true
-                            result = "La limpieza no terminó: \(msg)"
+                            result = L("La limpieza no terminó: \(msg)")
                         } else {
                             failed = false
-                            result = (out.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String]] }?["output"]?.first) ?? "Listo"
+                            result = (out.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: [String]] }?["output"]?.first) ?? L("Listo")
                         }
                         store.refreshFast()
                         await load(refresh: true)
@@ -288,7 +288,7 @@ struct SpaceView: View {
                         Button("Liberar") { Task { await preview() } }
                     }
                     Button("Preguntar") {
-                        router.pendingQuestion = "En Espacio veo «\(c.label)» con \(fmtDisk(mb: c.mb)). ¿Qué hay ahí y cómo lo libero de forma segura?"
+                        router.pendingQuestion = L("En Espacio veo «\(c.label)» con \(fmtDisk(mb: c.mb)). ¿Qué hay ahí y cómo lo libero de forma segura?")
                         router.showChat = true
                     }
                 }
@@ -308,6 +308,47 @@ struct QBatch: Decodable, Identifiable {
     struct Item: Decodable { let orig: String; let mb: Int }
     let batch: String; let created: Double; let expires: Double; let items: [Item]; let mb: Int
     var id: String { batch }
+
+    /// nil: the engine did not answer.
+    static func all(root: String) async -> [QBatch]? {
+        let data = await Task.detached { Store.run(root, ["quarantine-list"]) }.value
+        return data.flatMap { try? JSONDecoder().decode([QBatch].self, from: $0) }?.filter { !$0.items.isEmpty }
+    }
+}
+
+/// Next to an alert about the disk: what Macman set aside is still taking up space. Only there when it
+/// would free something, and it asks first: afterwards nothing can be restored.
+struct EmptyQuarantineButton: View {
+    @EnvironmentObject var store: Store
+    @State private var mb = 0
+    @State private var asking = false
+    @State private var error: String?
+
+    var body: some View {
+        HStack {        // not a Group: with nothing inside, a Group never runs its .task
+            if mb >= 100 {
+                Button("Vaciar la cuarentena (\(fmtDisk(mb: mb)))…") { asking = true }
+                    .confirmationDialog("¿Borrar del todo lo que hay en la cuarentena?", isPresented: $asking) {
+                        Button("Borrar \(fmtDisk(mb: mb))", role: .destructive) { Task { await purge() } }
+                        Button("Cancelar", role: .cancel) {}
+                    } message: {
+                        Text("Son instaladores y dependencias que Macman apartó. Después no se podrán restaurar.")
+                    }
+            }
+            if let error { Text(error).font(.caption).foregroundStyle(.orange) }
+        }
+        .task { await load() }
+    }
+
+    private func load() async { mb = (await QBatch.all(root: store.root) ?? []).reduce(0) { $0 + $1.mb } }
+
+    private func purge() async {
+        let root = store.root
+        let data = await Task.detached { Store.run(root, ["quarantine-purge"]) }.value
+        error = Store.errorMessage(data).map { L("No se pudo: \($0)") }
+        await load()
+        store.refreshFast()
+    }
 }
 
 struct QuarantineCard: View {
@@ -318,20 +359,20 @@ struct QuarantineCard: View {
     @State private var working = false
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {        // not a Group: with nothing inside, a Group never runs its .task
             if !batches.isEmpty {
-                Card(title: "Cuarentena", subtitle: "Instaladores y dependencias que Macman apartó en vez de borrar. Puedes restaurarlos durante 7 días; después se borran solos.") {
+                Card(title: L("Cuarentena"), subtitle: L("Instaladores y dependencias que Macman apartó en vez de borrar. Puedes restaurarlos durante 7 días; después se borran solos.")) {
                     ForEach(batches) { b in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(b.items.count) elementos · \(fmtDisk(mb: b.mb))").font(.callout.weight(.medium))
                                 Text(b.items.prefix(3).map { ($0.orig as NSString).lastPathComponent }.joined(separator: ", ") +
-                                     " · se borran del todo \(relative(b.expires))")
+                                     L(" · se borran del todo \(relative(b.expires))"))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             }
                             Spacer()
-                            Button("Restaurar") { Task { await act(["quarantine-restore", b.batch], "Restaurado") } }.disabled(working)
-                            Button("Borrar ya") { Task { await act(["quarantine-purge", b.batch], "Borrado: \(fmtDisk(mb: b.mb)) liberados") } }.disabled(working)
+                            Button("Restaurar") { Task { await act(["quarantine-restore", b.batch], L("Restaurado")) } }.disabled(working)
+                            Button("Borrar ya") { Task { await act(["quarantine-purge", b.batch], L("Borrado: \(fmtDisk(mb: b.mb)) liberados")) } }.disabled(working)
                         }
                     }
                     if let message { Text(message).font(.caption).foregroundStyle(failed ? .orange : .green) }
@@ -342,9 +383,7 @@ struct QuarantineCard: View {
     }
 
     private func load() async {
-        let root = store.root
-        let data = await Task.detached { Store.run(root, ["quarantine-list"]) }.value
-        if let data, let b = try? JSONDecoder().decode([QBatch].self, from: data) { withAnimation { batches = b.filter { !$0.items.isEmpty } } }
+        if let b = await QBatch.all(root: store.root) { withAnimation { batches = b } }
     }
 
     private func act(_ args: [String], _ ok: String) async {
@@ -354,12 +393,12 @@ struct QuarantineCard: View {
         let data = await Task.detached { Store.run(root, args) }.value
         if let msg = Store.errorMessage(data) {
             failed = true
-            message = "No se pudo: \(msg)"
+            message = L("No se pudo: \(msg)")
         } else {
             failed = false
             // restore leaves in quarantine what would overwrite a file that is back in its place
             let skipped = (data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["skipped"] as? [Any])?.count ?? 0
-            message = skipped > 0 ? ok + " (\(skipped) se quedaron en la cuarentena: ya existe un archivo con ese nombre)" : ok
+            message = skipped > 0 ? ok + L(" (\(skipped) se quedaron en la cuarentena: ya existe un archivo con ese nombre)") : ok
         }
         await load()
         store.refreshFast()

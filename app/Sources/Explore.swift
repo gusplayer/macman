@@ -44,20 +44,20 @@ struct ExDocker: Decodable {
 }
 
 let usageClasses: [(key: String, title: String, color: Color, hint: String)] = [
-    ("active", "Activos", .green, "Usados en las últimas 2 semanas"),
-    ("recent", "Recientes", .blue, "Usados en los últimos 2 meses"),
-    ("dormant", "Dormidos", .orange, "Sin uso hace más de 2 meses, pero sí este año"),
-    ("unused", "Sin uso este año", .red, "Según tu regla, ya no son útiles: candidatos a archivar o borrar"),
+    ("active", L("Activos"), .green, L("Usados en las últimas 2 semanas")),
+    ("recent", L("Recientes"), .blue, L("Usados en los últimos 2 meses")),
+    ("dormant", L("Dormidos"), .orange, L("Sin uso hace más de 2 meses, pero sí este año")),
+    ("unused", L("Sin uso este año"), .red, L("Según tu regla, ya no son útiles: candidatos a archivar o borrar")),
 ]
 
 func ago(_ ts: Double?) -> String {
     guard let ts else { return "?" }
     let s = max(0, Date().timeIntervalSince1970 - ts)
-    if s < 3600 { return "hace \(Int(s / 60)) min" }
-    if s < 86400 { return "hace \(Int(s / 3600)) h" }
-    if s < 60 * 86400 { return "hace \(Int(s / 86400)) días" }
+    if s < 3600 { return L("hace \(Int(s / 60)) min") }
+    if s < 86400 { return L("hace \(Int(s / 3600)) h") }
+    if s < 60 * 86400 { return L("hace \(Int(s / 86400)) días") }
     let m = Int(s / (30.4 * 86400))
-    return m < 24 ? "hace \(m) meses" : "hace \(m / 12) años"
+    return m < 24 ? L("hace \(m) meses") : L("hace \(m / 12) años")
 }
 
 enum ExploreTab: String, CaseIterable {
@@ -131,7 +131,8 @@ final class ExploreStore: ObservableObject {
 
 struct ExploreView: View {
     @EnvironmentObject var store: Store
-    @State private var tab: ExploreTab = .projects
+    @ObservedObject private var router = Router.shared
+    private var tab: ExploreTab { router.exploreTab }
     @ObservedObject private var data = ExploreStore.shared
     @State private var removing: ExWorktree?
     @State private var note: String?
@@ -154,7 +155,7 @@ struct ExploreView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Picker("", selection: $tab) { ForEach(ExploreTab.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+                Picker("", selection: $router.exploreTab) { ForEach(ExploreTab.allCases, id: \.self) { Text(L10n.text($0.rawValue)).tag($0) } }
                     .pickerStyle(.segmented).frame(maxWidth: 620)
                 Spacer()
                 if loading { ProgressView().controlSize(.small) }
@@ -180,12 +181,12 @@ struct ExploreView: View {
             Button("Quitar (\(size(t.size_mb)))") { Task { await removeWorktree(t) } }
             Button("Cancelar", role: .cancel) {}
         } message: { t in
-            Text("Se borra la carpeta \(t.path). La rama \(t.branch ?? "") y sus commits siguen en el repositorio\(t.merged ? " (y ya está integrada)" : ""). Las bases de prueba no se tocan." +
-                 ((t.ignored ?? []).isEmpty ? "" : "\n\nOjo: se perderían archivos que git no guarda: \((t.ignored ?? []).prefix(5).joined(separator: ", "))."))
+            Text(L("Se borra la carpeta \(t.path). La rama \(t.branch ?? "") y sus commits siguen en el repositorio\(t.merged ? L(" (y ya está integrada)") : ""). Las bases de prueba no se tocan.") +
+                 ((t.ignored ?? []).isEmpty ? "" : L("\n\nOjo: se perderían archivos que git no guarda: \((t.ignored ?? []).prefix(5).joined(separator: ", ")).")))
         }
     }
 
-    private func size(_ mb: Int?) -> String { mb.map { fmtDisk(mb: $0) } ?? "midiendo…" }
+    private func size(_ mb: Int?) -> String { mb.map { fmtDisk(mb: $0) } ?? L("midiendo…") }
 
     // MARK: projects
 
@@ -198,13 +199,13 @@ struct ExploreView: View {
                 let rows = list.filter { $0.class == cls.key }
                 if !rows.isEmpty {
                     GroupBlock(title: cls.title, color: cls.color, hint: cls.hint, count: rows.count,
-                               extra: "\(fmtDisk(mb: rows.reduce(0) { $0 + $1.total_mb })) · \(fmtDisk(mb: rows.reduce(0) { $0 + $1.regenerable_mb })) regenerable") {
+                               extra: L("\(fmtDisk(mb: rows.reduce(0) { $0 + $1.total_mb })) · \(fmtDisk(mb: rows.reduce(0) { $0 + $1.regenerable_mb })) regenerable")) {
                         ForEach(rows) { p in ProjectRow(p: p, color: cls.color) }
                     }
                 }
             }
         } else {
-            LoadingSkeleton(title: "Revisando tus proyectos", detail: "La primera vez mide el tamaño de cada uno.")
+            LoadingSkeleton(title: L("Revisando tus proyectos"), detail: L("La primera vez mide el tamaño de cada uno."))
         }
     }
 
@@ -225,7 +226,7 @@ struct ExploreView: View {
                                 HStack(spacing: 10) {
                                     Image(systemName: "cylinder.split.1x2").foregroundStyle(.blue).frame(width: 22)
                                     Text(db.name).lineLimit(1).truncationMode(.middle)
-                                    if db.test_like { Chip(text: "prueba", color: .gray) }
+                                    if db.test_like { Chip(text: L("prueba"), color: .gray) }
                                     Spacer()
                                     Text("escrita \(ago(db.last_write))").font(.caption).foregroundStyle(.secondary)
                                     Text(size(db.size_mb.map { Int($0) })).monospacedDigit().frame(width: 70, alignment: .trailing)
@@ -240,15 +241,15 @@ struct ExploreView: View {
                 }
             }
             if let r = d.redis {
-                Card(title: "Redis local") { Text("\(r.memory) en memoria · \(r.keys) claves").foregroundStyle(.secondary) }
+                Card(title: L("Redis local")) { Text("\(r.memory) en memoria · \(r.keys) claves").foregroundStyle(.secondary) }
             }
             if !d.docker_dbs.isEmpty {
-                GroupBlock(title: "Bases en Docker", color: .teal, hint: "Contenedores de bases de datos y volúmenes con datos sin contenedor",
+                GroupBlock(title: L("Bases en Docker"), color: .teal, hint: L("Contenedores de bases de datos y volúmenes con datos sin contenedor"),
                            count: d.docker_dbs.count, extra: fmtDisk(mb: d.docker_dbs.reduce(0) { $0 + $1.data_mb })) {
                     ForEach(d.docker_dbs) { x in
                         HStack(spacing: 10) {
                             Circle().fill(x.state == "running" ? Color.green : (x.container == nil ? .orange : .gray)).frame(width: 8, height: 8).frame(width: 22)
-                            Text(x.container ?? "Volumen \(String((x.volume ?? "").prefix(16)))…").lineLimit(1)
+                            Text(x.container ?? L("Volumen \(String((x.volume ?? "").prefix(16)))…")).lineLimit(1)
                             Spacer()
                             Text(x.status).font(.caption).foregroundStyle(.secondary)
                             Text(fmtDisk(mb: x.data_mb)).monospacedDigit().frame(width: 70, alignment: .trailing)
@@ -258,7 +259,7 @@ struct ExploreView: View {
                 }
             }
         } else {
-            LoadingSkeleton(title: "Revisando bases de datos")
+            LoadingSkeleton(title: L("Revisando bases de datos"))
         }
     }
 
@@ -276,13 +277,13 @@ struct ExploreView: View {
                         Label(p.exposed ? "red" : "solo este Mac", systemImage: p.exposed ? "wifi" : "laptopcomputer")
                             .font(.caption).foregroundStyle(p.exposed ? .orange : .secondary).frame(width: 110, alignment: .leading)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(p.container.map { "Docker · \($0)" } ?? (p.label ?? p.process)).lineLimit(1)
+                            Text(p.container.map { L("Docker · \($0)") } ?? (p.label ?? p.process)).lineLimit(1)
                             if let proj = p.project { Text(proj).font(.caption).foregroundStyle(.secondary) }
                         }
                         Spacer()
                         if let s = p.session {
-                            if s.closed == true { Chip(text: "de una sesión cerrada", color: .orange) }
-                            else { Chip(text: "sesión de IA · \((s.project ?? "").components(separatedBy: "/").last ?? "")", color: .indigo) }
+                            if s.closed == true { Chip(text: L("de una sesión cerrada"), color: .orange) }
+                            else { Chip(text: L("sesión de IA · \((s.project ?? "").components(separatedBy: "/").last ?? "")"), color: .indigo) }
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 6)
@@ -291,7 +292,7 @@ struct ExploreView: View {
             }
             .background(.background.secondary, in: .rect(cornerRadius: 12))
         } else {
-            LoadingSkeleton(title: "Revisando puertos")
+            LoadingSkeleton(title: L("Revisando puertos"))
         }
     }
 
@@ -314,10 +315,10 @@ struct ExploreView: View {
                                     Text(t.name).font(.callout.weight(.medium)).lineLimit(1)
                                     HStack(spacing: 6) {
                                         Text("\(t.repo) · \(ago(t.last_activity))").font(.caption).foregroundStyle(.secondary)
-                                        if t.in_use { Chip(text: "en uso", color: .green) }
-                                        if t.merged { Chip(text: "rama ya integrada", color: .teal) }
-                                        if t.dirty > 0 { Chip(text: "\(t.dirty) cambios sin guardar", color: .orange) }
-                                        if !t.test_dbs.isEmpty { Chip(text: "\(t.test_dbs.count) bases de prueba", color: .gray) }
+                                        if t.in_use { Chip(text: L("en uso"), color: .green) }
+                                        if t.merged { Chip(text: L("rama ya integrada"), color: .teal) }
+                                        if t.dirty > 0 { Chip(text: L("\(t.dirty) cambios sin guardar"), color: .orange) }
+                                        if !t.test_dbs.isEmpty { Chip(text: L("\(t.test_dbs.count) bases de prueba"), color: .gray) }
                                     }
                                 }
                                 Spacer()
@@ -331,7 +332,7 @@ struct ExploreView: View {
                 }
             }
         } else {
-            LoadingSkeleton(title: "Revisando copias de trabajo")
+            LoadingSkeleton(title: L("Revisando copias de trabajo"))
         }
     }
 
@@ -339,7 +340,7 @@ struct ExploreView: View {
         let root = store.root
         let reply = await Task.detached { Store.run(root, ["worktree-remove", t.repo_path, t.path]) }.value
         let res = reply.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-        note = (res["ok"] as? Bool == true) ? "Se quitó \(t.name) (\(size(t.size_mb)))." : "Git no lo quitó: \(res["message"] as? String ?? res["error"] as? String ?? "error")"
+        note = (res["ok"] as? Bool == true) ? L("Se quitó \(t.name) (\(size(t.size_mb))).") : L("Git no lo quitó: \(res["message"] as? String ?? res["error"] as? String ?? "error")")
         await data.load(.worktrees, force: true)
     }
 
@@ -363,16 +364,16 @@ struct ExploreView: View {
             } else {
                 if let r = d.reclaimable {
                     HStack(spacing: 26) {
-                        Stat(value: d.disk_mb.map { fmtDisk(mb: $0) } ?? "?", label: "disco de Docker")
-                        Stat(value: "\(d.containers?.filter { $0.state == "running" }.count ?? 0)", label: "contenedores encendidos")
-                        Stat(value: "\(r.stopped_containers)", label: "parados")
-                        Stat(value: fmtDisk(mb: r.orphan_volumes_mb), label: "volúmenes huérfanos", color: r.orphan_volumes_mb > 0 ? .orange : .primary)
-                        Stat(value: fmtDisk(mb: r.unused_images_mb), label: "imágenes sin uso")
+                        Stat(value: d.disk_mb.map { fmtDisk(mb: $0) } ?? "?", label: L("disco de Docker"))
+                        Stat(value: "\(d.containers?.filter { $0.state == "running" }.count ?? 0)", label: L("contenedores encendidos"))
+                        Stat(value: "\(r.stopped_containers)", label: L("parados"))
+                        Stat(value: fmtDisk(mb: r.orphan_volumes_mb), label: L("volúmenes huérfanos"), color: r.orphan_volumes_mb > 0 ? .orange : .primary)
+                        Stat(value: fmtDisk(mb: r.unused_images_mb), label: L("imágenes sin uso"))
                         Spacer()
                     }
                     .padding(16).background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
                 }
-                GroupBlock(title: "Contenedores", color: .blue, hint: "Agrupados por proyecto (docker compose)", count: d.containers?.count ?? 0, extra: "") {
+                GroupBlock(title: L("Contenedores"), color: .blue, hint: L("Agrupados por proyecto (docker compose)"), count: d.containers?.count ?? 0, extra: "") {
                     ForEach(sortedContainers(d.containers ?? [])) { c in
                         HStack(spacing: 10) {
                             Circle().fill(c.state == "running" ? Color.green : .gray).frame(width: 8, height: 8).frame(width: 22)
@@ -388,13 +389,13 @@ struct ExploreView: View {
                         .padding(.horizontal, 12).padding(.vertical, 6)
                     }
                 }
-                GroupBlock(title: "Volúmenes (datos)", color: .teal, hint: "Los huérfanos no los usa ningún contenedor", count: d.volumes?.count ?? 0,
+                GroupBlock(title: L("Volúmenes (datos)"), color: .teal, hint: L("Los huérfanos no los usa ningún contenedor"), count: d.volumes?.count ?? 0,
                            extra: fmtDisk(mb: Int((d.volumes ?? []).reduce(0) { $0 + $1.size_mb }))) {
                     ForEach((d.volumes ?? []).sorted { $0.size_mb > $1.size_mb }) { v in
                         HStack(spacing: 10) {
                             Image(systemName: "externaldrive").foregroundStyle(v.orphan ? .orange : .secondary).frame(width: 22)
                             VStack(alignment: .leading) {
-                                Text(v.anonymous ? "Volumen anónimo \(v.name.prefix(12))…" : v.name).lineLimit(1)
+                                Text(v.anonymous ? L("Volumen anónimo \(v.name.prefix(12))…") : v.name).lineLimit(1)
                                 Text(v.orphan ? "Sin contenedor · creado \(ago(v.created))" : "Usado por \(v.used_by.joined(separator: ", "))")
                                     .font(.caption).foregroundStyle(v.orphan ? .orange : .secondary).lineLimit(1)
                             }
@@ -406,7 +407,7 @@ struct ExploreView: View {
                 }
                 let unused = (d.images ?? []).filter { $0.containers == 0 }
                 if !unused.isEmpty {
-                    GroupBlock(title: "Imágenes sin contenedor", color: .gray, hint: "Se pueden borrar; se vuelven a descargar si hacen falta", count: unused.count,
+                    GroupBlock(title: L("Imágenes sin contenedor"), color: .gray, hint: L("Se pueden borrar; se vuelven a descargar si hacen falta"), count: unused.count,
                                extra: fmtDisk(mb: Int(unused.reduce(0) { $0 + $1.unique_mb }))) {
                         ForEach(unused) { i in
                             HStack { Text(i.name).lineLimit(1); Spacer(); Text(fmtDisk(mb: Int(i.unique_mb))).monospacedDigit() }
@@ -416,7 +417,7 @@ struct ExploreView: View {
                 }
             }
         } else {
-            LoadingSkeleton(title: "Revisando Docker")
+            LoadingSkeleton(title: L("Revisando Docker"))
         }
     }
 }
@@ -466,10 +467,10 @@ struct ProjectRow: View {
                 HStack(spacing: 6) {
                     Text(ago(p.last_activity)).font(.caption).foregroundStyle(.secondary)
                     if !p.running.isEmpty { Chip(text: "▶︎ \(p.running.first!)", color: .green) }
-                    if p.ai_sessions > 0 { Chip(text: "\(p.ai_sessions) IA", color: .purple) }
-                    if p.ai_spend_7d >= 1 { Chip(text: "IA 7 d \(fmtUSD(p.ai_spend_7d))", color: .purple) }
-                    if p.dirty > 0 { Chip(text: "\(p.dirty) cambios sin guardar", color: .orange) }
-                    if p.worktrees > 0 { Chip(text: "\(p.worktrees) copias de trabajo", color: .gray) }
+                    if p.ai_sessions > 0 { Chip(text: L("\(p.ai_sessions) IA"), color: .purple) }
+                    if p.ai_spend_7d >= 1 { Chip(text: L("IA 7 d \(fmtUSD(p.ai_spend_7d))"), color: .purple) }
+                    if p.dirty > 0 { Chip(text: L("\(p.dirty) cambios sin guardar"), color: .orange) }
+                    if p.worktrees > 0 { Chip(text: L("\(p.worktrees) copias de trabajo"), color: .gray) }
                 }
             }
             Spacer()

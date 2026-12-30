@@ -25,6 +25,7 @@ import time
 BIN = os.path.dirname(os.path.realpath(__file__))
 sys.dont_write_bytecode = True   # inside the signed app, a new __pycache__ would break the signature
 sys.path.insert(0, BIN)
+from i18n import T  # noqa: E402
 import agents  # noqa: E402
 from measure import REGENERABLE  # noqa: E402
 
@@ -84,9 +85,9 @@ def age(ts):
     if secs < 2 * 86400:
         return agents.fmt_age(secs)
     if secs < 60 * 86400:
-        return "%d días" % (secs // 86400)
+        return T("%d días") % (secs // 86400)
     months = int(secs // (30.4 * 86400))
-    return "%d meses" % months if months < 24 else "%d años" % (months // 12)
+    return T("%d meses") % months if months < 24 else T("%d años") % (months // 12)
 
 
 def usage_class(ts):
@@ -100,7 +101,7 @@ def usage_class(ts):
     return "dormant" if ts >= year_start() else "unused"
 
 
-CLASS_ES = {"active": "activo", "recent": "reciente", "dormant": "dormido", "unused": "sin uso este año"}
+CLASS_ES = {"active": T("activo"), "recent": T("reciente"), "dormant": T("dormido"), "unused": T("sin uso este año")}
 
 # ---------------------------------------------------------------- docker
 
@@ -155,26 +156,26 @@ def docker_data():
 
 def print_docker(d):
     if not d["running"]:
-        print("Docker no está corriendo (ábrelo para explorar sus contenedores e imágenes).")
+        print(T("Docker no está corriendo (ábrelo para explorar sus contenedores e imágenes)."))
         return
-    print("\033[1mDocker\033[0m — disco usado por Docker.raw: %s" % (agents.fmt_mem(d["disk_mb"]) if d["disk_mb"] else "?"))
-    print("\n\033[1mContenedores\033[0m")
+    print(T("\033[1mDocker\033[0m — disco usado por Docker.raw: %s") % (agents.fmt_mem(d["disk_mb"]) if d["disk_mb"] else "?"))
+    print(T("\n\033[1mContenedores\033[0m"))
     for c in sorted(d["containers"], key=lambda c: (c["state"] != "running", c["name"])):
         dot = "\033[32m●\033[0m" if c["state"] == "running" else "\033[90m○\033[0m"
         print("  %s %-38.38s %-34.34s %s%s" % (dot, c["name"], c["image"], c["status"],
                                                " · " + c["project"] if c["project"] else ""))
-    print("\n\033[1mVolúmenes (datos)\033[0m")
+    print(T("\n\033[1mVolúmenes (datos)\033[0m"))
     for v in sorted(d["volumes"], key=lambda v: -v["size_mb"]):
-        who = ", ".join(v["used_by"]) if v["used_by"] else "\033[33msin contenedor\033[0m"
-        print("  %9s  %-40.40s creado hace %-8s %s" % (agents.fmt_mem(v["size_mb"]), v["name"], age(v["created"]), who))
-    print("\n\033[1mImágenes sin ningún contenedor\033[0m")
+        who = ", ".join(v["used_by"]) if v["used_by"] else T("\033[33msin contenedor\033[0m")
+        print(T("  %9s  %-40.40s creado hace %-8s %s") % (agents.fmt_mem(v["size_mb"]), v["name"], age(v["created"]), who))
+    print(T("\n\033[1mImágenes sin ningún contenedor\033[0m"))
     unused = [i for i in d["images"] if i["containers"] == 0]
     for i in sorted(unused, key=lambda i: -i["unique_mb"]):
-        print("  %9s  %s (hace %s)" % (agents.fmt_mem(i["unique_mb"]), i["name"], age(i["created"])))
+        print(T("  %9s  %s (hace %s)") % (agents.fmt_mem(i["unique_mb"]), i["name"], age(i["created"])))
     if not unused:
-        print("  ninguna")
+        print(T("  ninguna"))
     r = d["reclaimable"]
-    print("\nRecuperable: imágenes sin uso %s · volúmenes huérfanos %s · %d contenedores parados" % (
+    print(T("\nRecuperable: imágenes sin uso %s · volúmenes huérfanos %s · %d contenedores parados") % (
         agents.fmt_mem(r["unused_images_mb"]), agents.fmt_mem(r["orphan_volumes_mb"]), r["stopped_containers"]))
 
 # ---------------------------------------------------------------- databases
@@ -282,7 +283,7 @@ def dbs_data():
         for v in d["volumes"]:
             if v["orphan"] and v["size_mb"] > 1:
                 out["docker_dbs"].append({"container": None, "image": None, "state": "orphan volume",
-                                          "status": "sin contenedor, creado hace " + age(v["created"]),
+                                          "status": T("sin contenedor, creado hace %s") % age(v["created"]),
                                           "volume": v["name"], "data_mb": round(v["size_mb"])})
     return out
 
@@ -294,25 +295,25 @@ def print_dbs(d):
         groups = {}
         for db in dbs:
             groups.setdefault(db["class"], []).append(db)
-        print("\033[1mPostgres de Homebrew\033[0m — %d bases, %s (%s)" % (len(dbs), agents.fmt_mem(pg["total_mb"]), pg["data_dir"]))
+        print(T("\033[1mPostgres de Homebrew\033[0m — %d bases, %s (%s)") % (len(dbs), agents.fmt_mem(pg["total_mb"]), pg["data_dir"]))
         for cls in ("active", "recent", "dormant", "unused"):
             g = groups.get(cls, [])
             if not g:
                 continue
             tests = sum(1 for x in g if x["test_like"])
-            print("\n  \033[1m%s\033[0m — %d bases, %s%s" % (CLASS_ES[cls].capitalize(), len(g),
-                  agents.fmt_mem(sum(x["size_mb"] or 0 for x in g)), " (%d de prueba/worktree)" % tests if tests else ""))
+            print(T("\n  \033[1m%s\033[0m — %d bases, %s%s") % (CLASS_ES[cls].capitalize(), len(g),
+                  agents.fmt_mem(sum(x["size_mb"] or 0 for x in g)), T(" (%d de prueba/worktree)") % tests if tests else ""))
             for db in g[:8]:
-                print("    %9s  %-56.56s usada hace %s%s%s" % (agents.fmt_mem(db["size_mb"] or 0), db["name"],
-                      "" if db.get("last_exact") else "≈", age(db["last_write"]), "  · prueba" if db["test_like"] else ""))
+                print(T("    %9s  %-56.56s usada hace %s%s%s") % (agents.fmt_mem(db["size_mb"] or 0), db["name"],
+                      "" if db.get("last_exact") else "≈", age(db["last_write"]), T("  · prueba") if db["test_like"] else ""))
             if len(g) > 8:
-                print("    … y %d más" % (len(g) - 8))
+                print(T("    … y %d más") % (len(g) - 8))
     else:
-        print("Postgres de Homebrew: no responde.")
+        print(T("Postgres de Homebrew: no responde."))
     if d["redis"]:
-        print("\n\033[1mRedis\033[0m — %s en memoria, %d claves" % (d["redis"]["memory"], d["redis"]["keys"]))
+        print(T("\n\033[1mRedis\033[0m — %s en memoria, %d claves") % (d["redis"]["memory"], d["redis"]["keys"]))
     if d["docker_dbs"]:
-        print("\n\033[1mBases en Docker\033[0m")
+        print(T("\n\033[1mBases en Docker\033[0m"))
         for x in d["docker_dbs"]:
             print("  %9s  %-36.36s %s" % (agents.fmt_mem(x["data_mb"]), x["container"] or x.get("volume", "")[:24] + "…", x["status"]))
 
@@ -500,27 +501,27 @@ def projects_data():
 
 def print_projects(d):
     width = shutil.get_terminal_size((120, 40)).columns
-    print("\033[1mProyectos en %s\033[0m — %d repos" % (", ".join(r.replace(HOME, "~") for r in d.get("roots", [d["root"]])), len(d["projects"])))
+    print(T("\033[1mProyectos en %s\033[0m — %d repos") % (", ".join(r.replace(HOME, "~") for r in d.get("roots", [d["root"]])), len(d["projects"])))
     for cls in ("active", "recent", "dormant", "unused"):
         rows = [r for r in d["projects"] if r["class"] == cls]
         if not rows:
             continue
         t = d["totals"][cls]
-        print("\n\033[1m%s\033[0m — %d repos, %s (%s regenerable)" % (CLASS_ES[cls].capitalize(), t["count"],
+        print(T("\n\033[1m%s\033[0m — %d repos, %s (%s regenerable)") % (CLASS_ES[cls].capitalize(), t["count"],
               agents.fmt_mem(t["mb"]), agents.fmt_mem(t["regenerable_mb"])))
         for r in rows:
             extra = []
             if r["running"]:
-                extra.append("\033[32mcorriendo: %s\033[0m" % ", ".join(r["running"][:2]))
+                extra.append(T("\033[32mcorriendo: %s\033[0m") % ", ".join(r["running"][:2]))
             if r["ai_sessions"]:
-                extra.append("%d sesión(es) de IA" % r["ai_sessions"])
+                extra.append((T("%d sesión de IA") if r["ai_sessions"] == 1 else T("%d sesiones de IA")) % r["ai_sessions"])
             if r["ai_spend_7d"]:
-                extra.append("IA 7 d $%.0f" % r["ai_spend_7d"])
+                extra.append(T("IA 7 d $%.0f") % r["ai_spend_7d"])
             if r["dirty"]:
-                extra.append("%d cambios sin commit" % r["dirty"])
+                extra.append(T("%d cambios sin commit") % r["dirty"])
             if r["worktrees"]:
                 extra.append("%d worktrees" % r["worktrees"])
-            line = "  %-36.36s %8s  regen %8s  hace %-9s %s" % (r["name"], agents.fmt_mem(r["total_mb"]),
+            line = T("  %-36.36s %8s  regen %8s  hace %-9s %s") % (r["name"], agents.fmt_mem(r["total_mb"]),
                     agents.fmt_mem(r["regenerable_mb"]), age(r["last_activity"]), " · ".join(extra))
             print(line[:width + 40])
 
@@ -568,14 +569,14 @@ def ports_data():
 
 
 def print_ports(d):
-    print("\033[1mPuertos abiertos\033[0m (%d)" % len(d["ports"]))
+    print(T("\033[1mPuertos abiertos\033[0m (%d)") % len(d["ports"]))
     for r in d["ports"]:
         who = r["container"] and "Docker · %s" % r["container"] or r["label"]
         where = r["project"] or ""
         ses = r["session"]
-        s = (" · sesión de IA %s (%s)" % (ses["project"].split("/")[-1], ses["status"]) if ses and not ses.get("closed")
-             else (" · lo abrió una sesión de IA ya cerrada" if ses else ""))
-        net = "\033[33mred\033[0m" if r["exposed"] else "local"
+        s = (T(" · sesión de IA %s (%s)") % (ses["project"].split("/")[-1], agents.status_text(ses["status"])) if ses and not ses.get("closed")
+             else (T(" · lo abrió una sesión de IA ya cerrada") if ses else ""))
+        net = T("\033[33mred\033[0m") if r["exposed"] else "local"
         print("  %6d  %-6s %-40.40s %s%s" % (r["port"], net, who, where, s))
 
 # ---------------------------------------------------------------- worktrees
@@ -686,7 +687,7 @@ def remove_worktree(repo, path):
     """`git worktree remove` without --force: git itself refuses if there are uncommitted changes.
     Sessions are looked at again here: one may have started since the list was made."""
     if used_by_session(path, session_cwds()):
-        return {"ok": False, "message": "La está usando una sesión de IA. Ciérrala antes de quitar esta copia."}
+        return {"ok": False, "message": T("La está usando una sesión de IA. Ciérrala antes de quitar esta copia.")}
     ignored = ignored_files(path) if os.path.isdir(path) else []
     r = subprocess.run(["git", "-C", repo, "worktree", "remove", path], capture_output=True, text=True, env=GIT_ENV,
                        stdin=subprocess.DEVNULL)
@@ -694,25 +695,25 @@ def remove_worktree(repo, path):
         r = subprocess.run(["git", "-C", repo, "worktree", "prune"], capture_output=True, text=True, env=GIT_ENV)
     msg = (r.stderr or r.stdout).strip()[:300]
     if r.returncode == 0 and ignored:
-        msg = "Se borraron también archivos que git ignora: %s." % ", ".join(ignored[:4])
+        msg = T("Se borraron también archivos que git ignora: %s.") % ", ".join(ignored[:4])
     return {"ok": r.returncode == 0, "message": msg}
 
 
 def print_worktrees(d):
-    print("\033[1mWorktrees\033[0m — %d copias de trabajo, %s" % (len(d["worktrees"]), agents.fmt_mem(d["total_mb"])))
+    print(T("\033[1mWorktrees\033[0m — %d copias de trabajo, %s") % (len(d["worktrees"]), agents.fmt_mem(d["total_mb"])))
     for w in d["worktrees"]:
         tags = []
         if w["in_use"]:
-            tags.append("\033[32men uso por una sesión\033[0m")
+            tags.append(T("\033[32men uso por una sesión\033[0m"))
         if w["merged"]:
-            tags.append("rama ya integrada")
+            tags.append(T("rama ya integrada"))
         if w["dirty"]:
-            tags.append("%d cambios sin commit" % w["dirty"])
+            tags.append(T("%d cambios sin commit") % w["dirty"])
         if w["prunable"]:
-            tags.append("carpeta borrada (se puede limpiar)")
+            tags.append(T("carpeta borrada (se puede limpiar)"))
         if w["test_dbs"]:
-            tags.append("bases: %s" % ", ".join(w["test_dbs"][:2]))
-        print("  %8s  %-28.28s %-26.26s hace %-9s %s" % (agents.fmt_mem(w["size_mb"] or 0), w["repo"], w["name"],
+            tags.append(T("bases: %s") % ", ".join(w["test_dbs"][:2]))
+        print(T("  %8s  %-28.28s %-26.26s hace %-9s %s") % (agents.fmt_mem(w["size_mb"] or 0), w["repo"], w["name"],
               age(w["last_activity"]), " · ".join(tags)))
 
 # ---------------------------------------------------------------- main

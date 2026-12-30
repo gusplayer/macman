@@ -10,7 +10,7 @@ extension IslandPrefs {
         ["profile": profile.rawValue, "enabled": enabled, "always_visible": always, "open_on_hover": hover, "in_fullscreen": fullscreen, "screen": screen,
          "left": left.map(\.rawValue), "right": right.map(\.rawValue), "style": style.rawValue, "faces": faces,
          "panel": widgets.map(\.rawValue), "tools": tools.map(\.rawValue),
-         "notify_waiting": eventWaiting, "notify_finished": eventFinished, "notify_alerts": eventAlerts]
+         "now_playing": media, "notify_waiting": eventWaiting, "notify_finished": eventFinished, "notify_alerts": eventAlerts]
     }
 
     /// These settings with the given ones changed; nil if anything in them is not valid.
@@ -36,6 +36,7 @@ extension IslandPrefs {
             case "always_visible": guard bool(v, \.always) else { return nil }
             case "open_on_hover": guard bool(v, \.hover) else { return nil }
             case "in_fullscreen": guard bool(v, \.fullscreen) else { return nil }
+            case "now_playing": guard bool(v, \.media) else { return nil }
             case "notify_waiting": guard bool(v, \.eventWaiting) else { return nil }
             case "notify_finished": guard bool(v, \.eventFinished) else { return nil }
             case "notify_alerts": guard bool(v, \.eventAlerts) else { return nil }
@@ -65,24 +66,25 @@ extension IslandPrefs {
 
     /// What is different in `new`, one line each, for the user.
     func changes(to new: IslandPrefs) -> [String] {
-        if profile != new.profile { return ["Perfil: " + new.profile.title] + switching(to: new.profile).changes(to: new) }
-        func names(_ l: [String]) -> String { l.isEmpty ? "nada" : l.joined(separator: ", ") }
-        func onOff(_ v: Bool) -> String { v ? "sí" : "no" }
+        if profile != new.profile { return [L("Perfil: ") + new.profile.title] + switching(to: new.profile).changes(to: new) }
+        func names(_ l: [String]) -> String { l.isEmpty ? L("nada") : l.joined(separator: ", ") }
+        func onOff(_ v: Bool) -> String { v ? L("sí") : "no" }
         var out: [String] = []
-        if enabled != new.enabled { out.append(new.enabled ? "Mostrar la isla" : "Ocultar la isla") }
-        if left != new.left { out.append("Izquierda: " + names(new.left.map(\.title))) }
-        if right != new.right { out.append("Derecha: " + names(new.right.map(\.title))) }
-        if style != new.style { out.append("Estilo: " + new.style.title.lowercased()) }
-        if faces != new.faces { out.append("Caras: " + new.faces.joined(separator: " ")) }
-        if widgets != new.widgets { out.append("Al abrirla: " + names(new.widgets.map(\.title))) }
-        if tools != new.tools { out.append("Botones: " + names(new.tools.map(\.title))) }
-        if screen != new.screen { out.append("Pantalla: " + (["all": "todas", "notch": "solo la del notch", "main": "solo la principal"][new.screen] ?? new.screen)) }
-        if always != new.always { out.append(new.always ? "Siempre visible" : "Visible solo cuando pase algo") }
-        if hover != new.hover { out.append(new.hover ? "Se abre al pasar el puntero" : "Se abre solo con un clic") }
-        if fullscreen != new.fullscreen { out.append("En pantalla completa: " + onOff(new.fullscreen)) }
-        if eventWaiting != new.eventWaiting { out.append("Avisar cuando una sesión espera: " + onOff(new.eventWaiting)) }
-        if eventFinished != new.eventFinished { out.append("Avisar cuando una sesión termina: " + onOff(new.eventFinished)) }
-        if eventAlerts != new.eventAlerts { out.append("Avisos del Mac en la isla: " + onOff(new.eventAlerts)) }
+        if enabled != new.enabled { out.append(new.enabled ? L("Mostrar la isla") : L("Ocultar la isla")) }
+        if left != new.left { out.append(L("Izquierda: ") + names(new.left.map(\.title))) }
+        if right != new.right { out.append(L("Derecha: ") + names(new.right.map(\.title))) }
+        if style != new.style { out.append(L("Estilo: ") + new.style.title.lowercased()) }
+        if faces != new.faces { out.append(L("Caras: ") + new.faces.joined(separator: " ")) }
+        if widgets != new.widgets { out.append(L("Al abrirla: ") + names(new.widgets.map(\.title))) }
+        if tools != new.tools { out.append(L("Botones: ") + names(new.tools.map(\.title))) }
+        if screen != new.screen { out.append(L("Pantalla: ") + (["all": L("todas"), "notch": L("solo la del notch"), "main": L("solo la principal")][new.screen] ?? new.screen)) }
+        if always != new.always { out.append(new.always ? L("Siempre visible") : L("Visible solo cuando pase algo")) }
+        if hover != new.hover { out.append(new.hover ? L("Se abre al pasar el puntero") : L("Se abre solo con un clic")) }
+        if fullscreen != new.fullscreen { out.append(L("En pantalla completa: ") + onOff(new.fullscreen)) }
+        if media != new.media { out.append(L("Lo que está sonando: ") + onOff(new.media)) }
+        if eventWaiting != new.eventWaiting { out.append(L("Avisar cuando una sesión espera: ") + onOff(new.eventWaiting)) }
+        if eventFinished != new.eventFinished { out.append(L("Avisar cuando una sesión termina: ") + onOff(new.eventFinished)) }
+        if eventAlerts != new.eventAlerts { out.append(L("Avisos del Mac en la isla: ") + onOff(new.eventAlerts)) }
         return out
     }
 

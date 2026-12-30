@@ -12,7 +12,7 @@ enum VoiceOrder: Equatable {
     case awakeHowLong                          // a time was said and not understood: never guess it
     case session(String), waitingSession       // its id
     case page(IslandPage), section(Section)
-    case scan, clean, closeIdle, closeSession(String)
+    case ports, scan, clean, closeIdle, closeSession(String)
     case tell([String], String)                // sessions it may be for (none: not said), and the task
     case start(String?, String)                // a new one in a folder
     case noSuchPlace(String)
@@ -21,7 +21,8 @@ enum VoiceOrder: Equatable {
     case status(Topic)
     case ask
 
-    static func parse(_ said: String, sessions: [LiveSession] = [], apps: [String] = [], projects: [CodeProject] = [], now: Date = Date()) -> VoiceOrder {
+    static func parse(_ said: String, sessions: [LiveSession] = [], apps: [String] = [], projects: [CodeProject] = [], language: String = "es", now: Date = Date()) -> VoiceOrder {
+        if language == "en" { return english(said, sessions: sessions, apps: apps, projects: projects, now: now) }
         if let task = SpokenTask.parse(said, sessions: sessions, projects: projects) { return task }
         let t = plain(said), w = t.split(separator: " ").map(String.init)
         guard let first = w.first else { return .nothing }
@@ -113,7 +114,7 @@ enum VoiceOrder: Equatable {
         guard starts(go) || w.count <= 3 else { return .ask }
         if has("sesion|la que") && has("esper\\w+|pendiente|pregunt\\w+") { return .waitingSession }
         let places: [(String, VoiceOrder)] = [
-            ("puertos?|servidores", .page(.ports)), ("memoria|ram", .page(.memory)), ("cpu|procesador", .page(.cpu)), ("disco|espacio", .page(.disk)),
+            ("puertos?|servidores", .ports), ("memoria|ram", .page(.memory)), ("cpu|procesador", .page(.cpu)), ("disco|espacio", .page(.disk)),
             ("sesiones", .page(.sessions)), ("perfiles", .page(.profiles)), ("energia", .page(.power)), ("ajustes|configuracion|preferencias", .section(.settings)),
             ("cuentas|limites", .section(.accounts)), ("proyectos|datos", .section(.projects)), ("proteccion|seguridad", .section(.protection)),
             ("rendimiento", .section(.performance)), ("inicio", .section(.home))]
@@ -144,11 +145,11 @@ enum VoiceOrder: Equatable {
         strip(t, words).split(separator: " ").drop { $0.range(of: "^(?:\(small))$", options: .regularExpression) != nil }.joined(separator: " ")
     }
 
-    private static func strip(_ t: String, _ words: String) -> String {
+    static func strip(_ t: String, _ words: String) -> String {
         t.replacingOccurrences(of: "\\b(?:\(words))\\b", with: " ", options: .regularExpression)
     }
 
-    private static func squash(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "") }
+    static func squash(_ s: String) -> String { s.replacingOccurrences(of: " ", with: "") }
 
     // MARK: how long
 

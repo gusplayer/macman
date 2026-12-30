@@ -5,10 +5,10 @@ import SwiftUI
 
 struct ScanResult: Decodable {
     let items: [AdviceItem]; let good: [String]; let missing: [String]; let plan: CleanPlan?
-    var title: String { items.isEmpty ? "Todo en orden" : (items.count == 1 ? "1 cosa que mejorar" : "\(items.count) cosas que mejorar") }
+    var title: String { items.isEmpty ? L("Todo en orden") : (items.count == 1 ? L("1 cosa que mejorar") : L("\(items.count) cosas que mejorar")) }
     /// What could not be read is said, never taken as good.
     var note: String {
-        [good.isEmpty ? nil : "Bien: " + good.joined(separator: ", ").lowercased() + ".", missing.isEmpty ? nil : "No pude revisar: " + missing.joined(separator: ", ") + "."]
+        [good.isEmpty ? nil : L("Bien: ") + good.joined(separator: ", ").lowercased() + ".", missing.isEmpty ? nil : L("No pude revisar: ") + missing.joined(separator: ", ") + "."]
             .compactMap { $0 }.joined(separator: " ")
     }
 }
@@ -32,7 +32,7 @@ final class ScanStore {
             let data = await Task.detached { Store.run(root, ["checkup"]) }.value
             running = false
             guard Store.errorMessage(data) == nil, let data, let r = try? JSONDecoder().decode(ScanResult.self, from: data) else {
-                error = "No pude terminar el escaneo. " + (Store.errorMessage(data) ?? "")
+                error = L("No pude terminar el escaneo. ") + (Store.errorMessage(data) ?? "")
                 return
             }
             set(r)
@@ -53,15 +53,15 @@ extension AdviceItem {
     var level: Level { severity == "high" ? .danger : (severity == "medium" ? .busy : .ok) }
     var symbol: String { level == .ok ? "lightbulb.fill" : level.symbol }
     var color: Color { level == .ok ? .yellow : level.color }
-    var question: String { "Ayúdame con esto paso a paso, en lenguaje simple: «\(title). \(text)»" }
+    var question: String { L("Ayúdame con esto paso a paso, en lenguaje simple: «\(title). \(text)»") }
     /// The word on the island's button.
     var verb: String {
         switch action {
-        case "clean": return "Liberar"
-        case "close-idle": return "Cerrar…"
-        case "stop": return "Detener…"
-        case "open": return "Ver"
-        default: return "Ayúdame"
+        case "clean": return L("Liberar")
+        case "close-idle": return L("Cerrar…")
+        case "stop": return L("Detener…")
+        case "open": return L("Ver")
+        default: return L("Ayúdame")
         }
     }
 }
@@ -72,7 +72,7 @@ struct ScanPage: View {
     private var scan: ScanStore { .shared }
 
     var body: some View {
-        PageHeader(scan.running ? "Escaneando este Mac…" : (scan.result?.title ?? "Escaneo"), controller, more: "Abrir en Macman", .home)
+        PageHeader(scan.running ? L("Escaneando este Mac…") : (scan.result?.title ?? L("Escaneo")), controller, more: L("Abrir en Macman"), .home)
         VStack(spacing: 0) {
             if scan.running {
                 HStack(spacing: 8) {
@@ -81,12 +81,12 @@ struct ScanPage: View {
                     Spacer()
                 }
                 .frame(height: IslandMetrics.row)
-                note("Solo mira: no borra ni cierra nada.")
+                note(L("Solo mira: no borra ni cierra nada."))
             } else if let e = scan.error {
                 note(e, .orange)
             } else if let r = scan.result {
                 ForEach(r.items.prefix(IslandMetrics.scanRows)) { i in row(i) }
-                note(r.items.count > IslandMetrics.scanRows ? "\(r.items.count - IslandMetrics.scanRows) más en Macman. \(r.note)" : r.note)
+                note(r.items.count > IslandMetrics.scanRows ? L("\(r.items.count - IslandMetrics.scanRows) más en Macman. \(r.note)") : r.note)
             }
         }
         Spacer(minLength: 0)
@@ -118,7 +118,7 @@ struct ScanCard: View {
             HStack(spacing: DS.Space.m) {
                 Image(systemName: "stethoscope").font(.title).foregroundStyle(.blue).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(scan.running ? "Escaneando este Mac…" : (scan.result?.title ?? "Escanear este Mac")).font(.headline)
+                    Text(scan.running ? L("Escaneando este Mac…") : (scan.result?.title ?? L("Escanear este Mac"))).font(.headline)
                     Text(scan.running || scan.result == nil ? "Disco, memoria, sesiones de IA, seguridad y proyectos. Solo mira: no borra ni cierra nada."
                          : "Escaneado \(relative(scan.at.timeIntervalSince1970)). No se cambió nada.")
                         .font(DS.Typo.meta).foregroundStyle(.secondary)
