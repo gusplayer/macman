@@ -1,6 +1,6 @@
 # Releases and updates
 
-There is no public release yet. This is how one is made.
+The downloads in GitHub Releases are pre-releases without an Apple Developer ID. This is how both kinds are made.
 
 ## Local build
 
@@ -15,6 +15,16 @@ The result runs on Apple Silicon and Intel. The first build downloads Python and
 macOS links permissions to the signature. If you have an "Apple Development" certificate, the script uses
 it and permissions survive a rebuild. Without one the signature is ad-hoc, and macOS may ask again after
 each build. `MC_LOCAL_SIGN` selects another certificate.
+
+## Pre-release without a Developer ID
+
+```bash
+tools/release.sh --unsigned   # dist/Macman-<version>.dmg and its .sha256
+```
+
+It is always signed ad-hoc: a development certificate would publish its owner's name inside the app. macOS blocks
+the app until the user picks *Open Anyway* in System Settings, and it does not update itself. Upload both files to a
+GitHub release marked as a pre-release.
 
 ## Public release
 

@@ -59,7 +59,8 @@ if [ $DEV = 0 ]; then
       ! -path "$L/os.py" -print0 | xargs -0 rm -f
     find "$L" -type d -empty -delete
   done
-  "$ROOT/vendor/python/bin/python3" -I -m compileall -f -q --invalidation-mode unchecked-hash "$CORE/bin" >/dev/null
+  # -s: without it each file carries the full path of this folder, with the user's name in it
+  "$ROOT/vendor/python/bin/python3" -I -m compileall -f -q -s "$CORE" --invalidation-mode unchecked-hash "$CORE/bin" >/dev/null
 fi
 
 echo "→ compilando (Apple Silicon + Intel)"

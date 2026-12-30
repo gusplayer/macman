@@ -5,8 +5,8 @@ Native macOS app and menu bar, a terminal command, and an MCP server, with an as
 *your own* Claude or ChatGPT login. Everything runs on your Mac.
 
 > **Status:** early. The app, the spoken commands and the terminal output are in **English and Spanish**:
-> they follow your Mac's language unless you pick one in Settings. There is no signed download yet, so
-> for now you build it from source. Internally it is still called `mac-care` (command, data folder, MCP server).
+> they follow your Mac's language unless you pick one in Settings. The download is
+> not notarized by Apple yet, so macOS asks you to allow it. Internally it is still called `mac-care` (command, data folder, MCP server).
 
 ## Why
 
@@ -36,13 +36,27 @@ nearly full disk plus memory pressure made one Mac reboot itself 10 times in two
 ## Requirements
 
 - macOS 14 or later, Apple Silicon or Intel.
-- To build the app or use the command line version: Apple's command line tools
+- To build the app or use the command line version, not for the download: Apple's command line tools
   (`xcode-select --install`). Building the app also downloads Python and Sparkle, both pinned and
   checked against a SHA-256.
 - For the assistant and the AI session features: [Claude Code](https://claude.com/claude-code) or
   [Codex](https://github.com/openai/codex), signed in. Everything else works without them.
 
 ## Install
+
+**Download:** get `Macman-1.1.0.dmg` from [Releases](https://github.com/gusplayer/macman/releases), open it and drag
+Macman to Applications.
+
+This version is not signed with an Apple Developer ID, so macOS blocks it the first time:
+
+1. Open Macman and close the warning.
+2. Go to System Settings → Privacy & Security, scroll down and click **Open Anyway**.
+
+Only do this for a copy downloaded from this repository. Its SHA-256 is next to the download, and you can always
+build it yourself instead. The downloaded app does not update itself: new versions appear in Releases, and macOS may
+ask for permissions again after you install one.
+
+**From source:**
 
 ```bash
 git clone https://github.com/gusplayer/macman.git

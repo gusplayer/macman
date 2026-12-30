@@ -30,7 +30,7 @@ import security  # noqa: E402
 HOME = os.path.expanduser("~")
 STATE = os.path.join(HOME, "Library", "Application Support", "mac-care")
 LOG = os.path.join(HOME, "Library", "Logs", "mac-care.log")
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 

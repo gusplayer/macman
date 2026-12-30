@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-12-30)
+
+First version you can download. It is not notarized by Apple yet: see [how to open it](README.md#install).
 
 - **Much lighter**: AI sessions used a whole CPU core while it was on screen and now uses 2 to 4 % of one. Space, Protection
   and My Mac show their last reading at once, and alerts reach the app as soon as the watchman writes them.
