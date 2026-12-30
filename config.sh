@@ -16,12 +16,17 @@ DISK_SWAP_MIN_GB=25        # below this macOS may not grow swap: disk warning
 DISK_CRIT_GB=10            # below this the disk alert is critical, and so is any sustained memory pressure
 SAMPLE_SECS=60             # write a metrics sample (CSV) this often
 CLAUDE_SESSIONS_WARN=8     # more Claude Code sessions than this -> mention it in alerts/advice
-LIMITS_EVERY=1800          # refresh Claude plan limits this often (one tiny Haiku request per account)
+LIMITS_EVERY=1800          # refresh Claude plan limits this often (one tiny Haiku request per account used since the last one)
 LIMIT_WARN_PCT=90          # alert when an account passes this % of its 5-hour or weekly window
 CARE_EVERY_DAYS=7          # Smart Care runs by itself this often (cleans regenerable files + report)
 CARE_HOURS="10-19"         # only between these hours, and only while memory pressure is normal
 CARE_AUTO_CLEAN=0          # 1: the weekly Smart Care also cleans regenerable files (the app asks)
 LIMIT_PROBES=0             # 1: read Claude plan limits in the background (the app turns it on with AI features)
+
+# Time at the Mac (activity.py): when the last key or click was, never which one. Kept until the user deletes it.
+ACTIVITY=1                 # 0: do not record it
+ACTIVE_GAP_SECS=300        # this long without touching anything is a pause
+ACTIVE_EVERY=30            # look this often
 
 # Memory guard (bin/guard.py; the app turns it on in Ajustes). Reversible only: lower priority and
 # pause, undone by itself; it never closes anything.

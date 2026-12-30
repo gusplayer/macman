@@ -12,7 +12,7 @@ import SwiftUI
 // MARK: - What it can show
 
 enum IslandWidget: String, CaseIterable, Identifiable {
-    case memory, cpu, disk, swap, network, battery, account, topApp, spend, uptime
+    case memory, cpu, disk, swap, network, battery, account, topApp, spend, uptime, active
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -26,6 +26,7 @@ enum IslandWidget: String, CaseIterable, Identifiable {
         case .topApp: return L("App que más usa")
         case .spend: return L("Gasto de IA, 5 h")
         case .uptime: return L("Tiempo encendido")
+        case .active: return L("Tu tiempo hoy")
         }
     }
     static let defaults: [IslandWidget] = [.memory, .cpu, .disk, .account]
@@ -53,7 +54,7 @@ enum IslandStyle: String, CaseIterable, Identifiable {
 }
 
 enum IslandTool: String, CaseIterable, Identifiable {
-    case scan, dictate, ask, awake, clean, closeIdle, power
+    case scan, dictate, ask, awake, pomodoro, clean, closeIdle, power
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -61,6 +62,7 @@ enum IslandTool: String, CaseIterable, Identifiable {
         case .dictate: return L("Dictar")
         case .ask: return L("Preguntar")
         case .awake: return L("No dormir")
+        case .pomodoro: return "Pomodoro"
         case .clean: return L("Liberar disco")
         case .closeIdle: return L("Dormidas")
         case .power: return L("Apagar…")
@@ -72,6 +74,7 @@ enum IslandTool: String, CaseIterable, Identifiable {
         case .dictate: return L("Dictar en la app que está delante")
         case .ask: return L("Pregúntale o pídele algo a Macman con la voz")
         case .awake: return L("Que el Mac no se duerma durante un rato")
+        case .pomodoro: return L("Trabajar por ratos, con descansos")
         case .clean: return L("Ver qué se puede borrar para liberar espacio")
         case .closeIdle: return L("Cerrar sesiones de IA dormidas")
         case .power: return L("Reposo, reiniciar o apagar el Mac")
@@ -83,13 +86,14 @@ enum IslandTool: String, CaseIterable, Identifiable {
         case .dictate: return "mic.fill"
         case .ask: return "bubble.left.and.text.bubble.right"
         case .awake: return "cup.and.saucer.fill"
+        case .pomodoro: return "timer"
         case .clean: return "internaldrive"
         case .closeIdle: return "moon.zzz"
         case .power: return "power"
         }
     }
     static let maxCount = 7            // what fits in the row
-    static let defaults: [IslandTool] = [.scan, .dictate, .ask, .awake, .closeIdle, .power]   // .clean: at the top, when the disk is low
+    static let defaults: [IslandTool] = [.scan, .dictate, .ask, .awake, .pomodoro, .closeIdle, .power]   // .clean: at the top, when the disk is low
 }
 
 struct IslandPrefs: Equatable {
@@ -151,7 +155,7 @@ struct IslandPrefs: Equatable {
 // MARK: - State
 
 enum IslandMode: Equatable { case hidden, compact, peek, expanded, dictation, reply }
-enum IslandPage: Equatable { case main, power, awake, memory, cpu, disk, profiles, sessions, scan }
+enum IslandPage: Equatable { case main, power, awake, pomodoro, memory, cpu, disk, profiles, sessions, scan }
 
 extension IslandWidget {
     /// Where pressing its card leads: a page of the island, or a section of the app.
@@ -163,7 +167,7 @@ extension IslandWidget {
         default: return nil
         }
     }
-    var section: Section? { self == .account ? .accounts : (self == .spend ? .agents : nil) }
+    var section: Section? { self == .account ? .accounts : (self == .spend ? .agents : (self == .active ? .mymac : nil)) }
 }
 
 /// What the top of the open island says and what solves it: what cannot wait, then the sessions that wait
@@ -213,6 +217,7 @@ final class IslandModel {
     var sessions: [LiveSession] = []
     var dictation: DictationState?
     var awakeUntil: Date?
+    var pomodoro: Pomodoro?
     var armed: PowerAction?             // pressed once, waiting for the second click
     var powerError: String?
     var armedQuit: String?              // the app whose "Cerrar" was pressed once
@@ -225,6 +230,9 @@ final class IslandModel {
     var recordingSince: Date?
     var reply: IslandReply?             // the answer to a spoken order
     var media: MediaTrack?              // what is playing, or was a moment ago
+
+    /// The buttons: with a pomodoro going there is always one to stop it, whatever the profile.
+    var tools: [IslandTool] { pomodoro == nil || prefs.tools.contains(.pomodoro) ? prefs.tools : prefs.tools + [.pomodoro] }
 
     /// Waiting for the user first (longest wait first), then the ones at work.
     var rows: [LiveSession] {
@@ -342,13 +350,13 @@ enum IslandMetrics {
             main += CGFloat(max(1, m.rows.count + (m.more > 0 ? 1 : 0))) * row + gap
             // above the buttons, which stay at the bottom: under a double click there must be the same as always
             if m.media != nil { main += media + gap }
-            if !m.prefs.tools.isEmpty { main += tools }
+            if !m.tools.isEmpty { main += tools }
             // The other pages are never lower than the main one: the pointer is on the button that
             // opened them, at the bottom, and it would be left outside, which closes the island.
             var h = main
             switch m.page {
             case .main: break
-            case .power, .awake, .profiles: h = max(main, 30 + gap + tools + gap + tools)
+            case .power, .awake, .pomodoro, .profiles: h = max(main, 30 + gap + tools + gap + tools)
             case .sessions: h = max(main, 30 + gap + CGFloat(max(1, min(m.sessions.count, allRows))) * row)
             case .scan:
                 let n = ScanStore.shared.running ? 1 : min(ScanStore.shared.result?.items.count ?? 0, scanRows)
@@ -359,7 +367,7 @@ enum IslandMetrics {
         }
     }
 
-    static let mediaCell: CGFloat = 20
+    static let mediaCell: CGFloat = 20, pomodoroCell: CGFloat = 54
 
     /// Fixed per measure, so the island does not move with every reading.
     @MainActor static func cell(_ w: IslandWing, _ m: IslandModel) -> CGFloat {
@@ -379,7 +387,9 @@ enum IslandMetrics {
     @MainActor static func closedWidth(_ m: IslandModel, notch: CGFloat) -> CGFloat {
         // the picture opens the left side and the wave closes the right one
         func side(_ s: [IslandWing]) -> CGFloat { sideWidth(s, m) + (m.media == nil ? 0 : mediaCell + (s.isEmpty ? 0 : between)) }
-        let l = side(m.prefs.left), r = side(m.prefs.right)
+        var l = side(m.prefs.left)
+        let r = side(m.prefs.right)
+        if m.pomodoro != nil { l += pomodoroCell + (l > 0 ? between : 0) }
         if notch == 0 { return max(l + r + (l > 0 && r > 0 ? between : 0) + 2 * edge, 60) }
         return notch + (max(l, r) > 0 ? 2 * (max(l, r) + edge + between) : 0)
     }
@@ -598,6 +608,7 @@ final class IslandController: NSObject {
     var lastTold: (at: Date, id: String)?      // "dile que…": to whom
     private var queue: [IslandPeek] = []          // events that wait for their turn
     private var armedAt = Date.distantPast, disarm: Task<Void, Never>?
+    var pomodoroEnd: Task<Void, Never>?
     private var reading: Task<Void, Never>?       // refreshes the apps while their page is open
 
     /// The island is on screen and can carry a warning by itself.
@@ -617,7 +628,7 @@ final class IslandController: NSObject {
             .sink { [weak self] a in MainActor.assumeIsolated { self?.appsChanged(a) } }.store(in: &bag)
         DictationStore.shared.$state.receive(on: DispatchQueue.main)
             .sink { [weak self] s in MainActor.assumeIsolated { self?.dictation(s) } }.store(in: &bag)
-        LiveStats.shared.onSample = { [weak self] in self?.powerSource(); self?.model.forgetDone(); self?.readMedia(); self?.update() }
+        LiveStats.shared.onSample = { [weak self] in self?.powerSource(); if self?.model.pomodoro?.forgotten() == true { self?.stopPomodoro() }; self?.model.forgetDone(); self?.readMedia(); self?.update() }
         NowPlaying.shared.onChange = { [weak self] in IslandMusic.shared.follow(NowPlaying.shared.track); self?.readMedia(); self?.update() }
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.prefsChanged() } }.store(in: &bag)
@@ -703,7 +714,7 @@ final class IslandController: NSObject {
 
     private func applyPrefs() {
         surfaces.forEach { $0.prefsChanged() }
-        if !model.prefs.enabled { hovering = nil; unpin(); model.peek = nil; queue = [] }
+        if !model.prefs.enabled { hovering = nil; unpin(); model.peek = nil; queue = []; if model.pomodoro != nil { stopPomodoro() } }
         LiveStats.shared.run(every: model.prefs.enabled ? 5 : 0)
         NowPlaying.shared.run(model.prefs.enabled && model.prefs.media)
         readMedia()
@@ -746,7 +757,7 @@ final class IslandController: NSObject {
         if model.peek != nil, s === peeking { return .peek }      // the pointer over an event is on its way to the button
         if s === hovering { return .expanded }
         if model.prefs.always { return .compact }
-        return LiveStats.shared.worst == .danger || model.sessions.contains(where: \.isWaiting) ? .compact : .hidden
+        return model.pomodoro != nil || LiveStats.shared.worst == .danger || model.sessions.contains(where: \.isWaiting) ? .compact : .hidden
     }
 
     func update() {
@@ -1031,6 +1042,7 @@ final class IslandController: NSObject {
             if d.enabled, let p = d.state?.phase, p == .ready || p == .conflict { d.send(.toggleOrder) } else { write() }
         case .awake:
             open(.awake)                  // on: to change it or end it, never with a stray click
+        case .pomodoro: open(.pomodoro)
         case .clean:
             close()
             router.open(.space)

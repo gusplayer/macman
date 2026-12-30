@@ -3,6 +3,7 @@
 
   snapshot.py fast            health + apps (cheap; the app polls it every few seconds)
   snapshot.py full            fast + AI agents, spend by account/day, advice, history, alerts
+                              ("full background": nobody is looking, skip what costs most)
   snapshot.py health          health alone (cheapest: no process is started)
   snapshot.py stop <pid> [start]   gracefully stop a process (same guards as the MCP stop_process);
                               with its start time, only if the pid is still that same process
@@ -25,6 +26,7 @@ sys.path.insert(0, BIN)
 from i18n import T  # noqa: E402
 import agents  # noqa: E402
 import mcp_server as mcp  # noqa: E402
+import sysinfo  # noqa: E402
 
 
 def fast():
@@ -38,10 +40,13 @@ FOREIGN_EVERY = 120
 _FOREIGN = [0]
 
 
-def refresh_foreign():
+def refresh_foreign(watched):
     """The real memory of the few processes only `top` can read (WindowServer…): it costs
-    ~0.7 s of CPU, so it runs behind `full`, at most every two minutes."""
+    ~0.7 s of CPU, so it runs behind `full`, at most every two minutes, and only for somebody: the
+    window is in front, or memory is short and an alert may have to say who is using it."""
     import procmem
+    if not watched and (sysinfo.sysctl_int("kern.memorystatus_vm_pressure_level") or 1) < 2:
+        return
     if agents.SERVING and time.time() - _FOREIGN[0] > FOREIGN_EVERY:
         _FOREIGN[0] = time.time()
         agents.background("top", procmem.refresh_foreign)
@@ -54,8 +59,8 @@ def guarded(fn, default):
         return default
 
 
-def full():
-    refresh_foreign()
+def full(watched=True):
+    refresh_foreign(watched)
     data = fast()
     index = guarded(agents.load_index, {})
     data["agents"] = guarded(lambda: agents.live_data(index=index), {"sessions": [], "orphans": [], "claude": {}, "accounts": {}, "limits": {}})
@@ -66,6 +71,8 @@ def full():
     data["spend_by_project"] = sorted(({"project": p, "usd": round(v["usd"], 2),
                                         "accounts": sorted(usage["project_account"].get(p, {}), key=lambda a: -usage["project_account"][p][a])}
                                        for p, v in usage["by_project"].items()), key=lambda x: -x["usd"])[:20]
+    import activity
+    data["active"] = guarded(lambda: activity.data(1), None)
     import advice as advice_mod
     data["advice"] = guarded(lambda: advice_mod.items(data["agents"], data["apps"], data["health"]), [])
     hist = guarded(lambda: mcp.t_metrics_history({"hours": 3, "max_points": 90})["samples"], [])
@@ -185,7 +192,7 @@ def dispatch(argv):
     elif cmd == "fast":
         res = fast()
     elif cmd == "full":
-        res = full()
+        res = full(watched="background" not in a[2:])
     elif cmd == "stop":
         res = mcp.stop_from_app(int(a[2]), a[3] if len(a) > 3 else None)   # the app asked the user
     elif cmd == "explore":
@@ -231,6 +238,9 @@ def dispatch(argv):
         if cmd == "guard-resume":
             guard.resume_all("desde la app")
         res = guard.status(guard.conf())
+    elif cmd == "active":
+        import activity
+        res = activity.data(int(a[2]) if len(a) > 2 else 7)
     elif cmd == "machine":
         import machine
         res = machine.machine_data()

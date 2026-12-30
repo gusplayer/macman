@@ -117,16 +117,24 @@ struct DayAccountSpend: Decodable, Identifiable {
     let day: String; let account: String; let usd: Double
     var id: String { day + account }
 }
-struct HistPoint: Decodable, Identifiable {
+struct HistPoint: Decodable, Identifiable, Equatable {
     let ts: String; let avail: Int; let pressure: Int
+    let date: Date          // read once: the chart asks for it several times per point
     var id: String { ts }
+    private enum Key: String, CodingKey { case ts, avail, pressure }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: Key.self)
+        ts = try c.decode(String.self, forKey: .ts)
+        avail = try c.decode(Int.self, forKey: .avail)
+        pressure = try c.decode(Int.self, forKey: .pressure)
+        date = HistPoint.parser.date(from: ts) ?? .distantPast
+    }
     private static let parser: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return f
     }()
-    var date: Date { HistPoint.parser.date(from: ts) ?? .distantPast }
 }
 
 struct HealthSnapshot: Decodable { let health: Health }
@@ -142,6 +150,7 @@ struct FullSnapshot: Decodable {
     let advice: [AdviceItem]
     let history: [HistPoint]
     let alerts: [String]
+    let active: ActiveTime?
 }
 
 
@@ -239,6 +248,9 @@ final class MainWindow: ObservableObject {
     /// Open (even behind others). While it is closed its content is not mounted: SwiftUI would lay
     /// out the whole screen on every refresh for nobody.
     @Published private(set) var isOpen = true
+
+    /// Somebody may be reading it: in front, and not covered, minimized or on another desktop.
+    static var isWatched: Bool { NSApp.isActive && isVisible }
 
     static func isMain(_ w: NSWindow?) -> Bool { w?.identifier?.rawValue.hasPrefix("main") == true }
     static var window: NSWindow? { NSApp.windows.first { isMain($0) } }
@@ -342,15 +354,17 @@ final class Store: ObservableObject {
     init() {
         refreshFast()
         refreshFull()
-        timers.append(Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+        let t = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
                 self.tick += 1
-                let active = NSApp.isActive && MainWindow.isVisible
+                let active = MainWindow.isWatched
                 if active { self.refreshFast() } else if self.tick % 6 == 0 { self.refreshHealth() }
-                if (active && self.tick % 12 == 0) || self.tick % 60 == 0 { self.refreshFull() }
+                if (active && self.tick % 12 == 0) || self.tick % 60 == 0 { self.refreshFull(watched: active) }
             }
-        })
+        }
+        t.tolerance = 1      // macOS wakes the processor once for several timers
+        timers.append(t)
     }
 
     /// Commands that change something. They never run twice: if the helper fails or times out
@@ -440,16 +454,17 @@ final class Store: ObservableObject {
         return apps
     }
 
-    func refreshFull() { Task { await loadFull() } }
+    func refreshFull(watched: Bool = true) { Task { await loadFull(watched: watched) } }
 
     /// Returns once `full` is up to date, also when somebody else had asked for it.
-    func loadFull() async {
+    /// `watched`: false skips what costs most and nobody would see.
+    func loadFull(watched: Bool = true) async {
         if fullRunning {
             for _ in 0..<100 where fullRunning { try? await Task.sleep(for: .milliseconds(100)) }
             return
         }
         fullRunning = true
-        if let s = await fetch(FullSnapshot.self, ["full"]) {
+        if let s = await fetch(FullSnapshot.self, watched ? ["full"] : ["full", "background"]) {
             full = s
             DictationStore.shared.learn(projects: s.agents.sessions.map(\.project) + s.spend_by_project.map(\.project))
             health = s.health

@@ -16,13 +16,15 @@ struct MachineInfo: Decodable {
 
 struct MyMacView: View {
     @EnvironmentObject var store: Store
-    @State private var info: MachineInfo?
+    private static var kept: (info: MachineInfo, at: Date)?      // reading it takes ~0.5 s of CPU
+    @State private var info: MachineInfo? = MyMacView.kept?.info
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             if let m = info {
                 hero(m)
+                ActiveTimeCard()
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
                     Card(title: L("Rendimiento")) {
                         spec("Chip", m.chip ?? "?")
@@ -72,13 +74,13 @@ struct MyMacView: View {
                 LoadingSkeleton(title: L("Leyendo las características de tu Mac"), layout: .overview)
             }
         }
-        .task { if info == nil { await load() } }
+        .task { if Date().timeIntervalSince(Self.kept?.at ?? .distantPast) > 60 { await load() } }
     }
 
     private func load() async {
         error = nil
         switch await Store.read(MachineInfo.self, ["machine"]) {
-        case .success(let m): info = m
+        case .success(let m): info = m; Self.kept = (m, Date())
         case .failure(let e): error = e.message
         }
     }

@@ -351,12 +351,34 @@ func prefsTests() {
     check(l.best?.key == "a" && l.best?.used == 20, "una ventana ya reiniciada no cuenta")
 }
 
+func pomodoroTests() {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000), plan = Pomodoro.plans[0]
+    func at(_ min: Double) -> Date { t0.addingTimeInterval(min * 60) }
+    var p = Pomodoro(plan, now: t0)
+    check(p.minutes(t0) == 25 && p.clock(t0) == "25:00" && p.minutes(at(24.5)) == 1 && p.clock(at(24.5)) == "0:30" && p.minutes(at(30)) == 0, "lo que queda")
+    p.pause(at(10))
+    check(p.paused && !p.ready && p.minutes(at(60)) == 15 && !p.forgotten(at(60)) && p.forgotten(at(140)), "en pausa no corre, y si se olvida se quita")
+    p.resume(at(60))
+    check(p.end == at(75), "sigue donde iba")
+    p.finish(at(75))
+    check(p.phase == .rest && !p.paused && p.minutes(at(75)) == 5, "el descanso empieza solo")
+    p.finish(at(80))
+    check(p.phase == .focus && p.round == 2 && p.ready, "el siguiente espera un clic")
+    p.next(running: true, at(80)); p.next(running: true, at(80)); p.next(running: true, at(80)); p.next(running: true, at(80))
+    check(p.round == 4 && p.phase == .focus && !p.paused, "saltar pasa a lo siguiente")
+    p.finish(at(105))
+    check(p.phase == .longRest && p.minutes(at(105)) == 15, "tras el cuarto, el descanso largo")
+    var late = Pomodoro(plan, now: t0)
+    late.finish(at(90))
+    check(late.phase == .rest && late.paused, "si el Mac dormía al acabar, el descanso espera")
+}
+
 @MainActor func sizeTests() {
     let m = IslandModel(), now = Date().timeIntervalSince1970
     func height(_ p: IslandPage) -> CGFloat { m.page = p; return IslandMetrics.size(.expanded, m, notch: .zero, bar: 30).height }
     for n in 0...4 {
         m.sessions = (0..<n).map { session("\($0)", "busy", at: now) }
-        check([IslandPage.power, .scan, .awake, .profiles, .sessions, .memory, .cpu, .disk].allSatisfy { height($0) >= height(.main) }, "ninguna página es más baja que la principal (\(n) sesiones)")
+        check([IslandPage.power, .scan, .awake, .pomodoro, .profiles, .sessions, .memory, .cpu, .disk].allSatisfy { height($0) >= height(.main) }, "ninguna página es más baja que la principal (\(n) sesiones)")
     }
     m.sessions = [session("1", "busy", at: now)]
     let flat = IslandMetrics.closedWidth(m, notch: 0), notched = IslandMetrics.closedWidth(m, notch: 185)
@@ -367,6 +389,11 @@ func prefsTests() {
     check(IslandMetrics.closedWidth(m, notch: 0) == flat + 60 && IslandMetrics.closedWidth(m, notch: 185) == notched + 60, "lo que suena ocupa un sitio a cada lado")
     check(height(.main) == quiet + IslandMetrics.media + IslandMetrics.gap && [IslandPage.power, .scan, .disk].allSatisfy { height($0) >= height(.main) }, "y una tarjeta al abrirla")
     m.media = nil
+    m.pomodoro = Pomodoro(Pomodoro.plans[0])
+    check(IslandMetrics.closedWidth(m, notch: 0) == flat + IslandMetrics.pomodoroCell + IslandMetrics.between, "el pomodoro ocupa su sitio")
+    m.prefs.tools = []
+    check(m.tools == [.pomodoro], "y siempre hay un botón para quitarlo")
+    m.pomodoro = nil; m.prefs.tools = IslandTool.defaults
     m.prefs.left = []; m.prefs.right = []
     check(IslandMetrics.closedWidth(m, notch: 185) == 185, "sin medidores solo queda el notch")
     let g = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1000, height: 800), notch: .zero, barHeight: 30)
@@ -718,6 +745,11 @@ func tabTests() {
     m.page = .cpu; m.armedQuit = nil; shot("9-procesador", notch: .zero, .expanded)
     m.page = .disk; shot("10-disco", notch: notch, .expanded)
     m.page = .awake; shot("11-despierto", notch: notch, .expanded)
+    m.page = .pomodoro; shot("21a-pomodoro-elegir", notch: notch, .expanded)
+    m.pomodoro = Pomodoro(Pomodoro.plans[0], now: Date().addingTimeInterval(-400))
+    shot("21b-pomodoro", notch: notch, .expanded); shot("21c-pomodoro-cerrada", notch: notch, .compact); shot("21d-pomodoro-6k", notch: .zero, .compact)
+    m.page = .main; shot("21e-pomodoro-abierta", notch: notch, .expanded)
+    m.pomodoro?.next(running: false); m.page = .pomodoro; shot("21f-descanso-pausa", notch: notch, .expanded); m.pomodoro = nil
     m.prefs.profile = .coding; m.page = .profiles; shot("12-perfiles", notch: notch, .expanded)
     m.page = .main
     for p in IslandProfile.allCases { m.prefs = p.preset; shot("13-perfil-\(p.rawValue)", notch: notch, .compact) }
@@ -769,6 +801,7 @@ func tabTests() {
     videoShot("19b-video-pequeno", .small); videoShot("19c-video-grande", .large); videoShot("19d-video-no-se-puede", .medium, "YouTube no deja ver este video fuera de su página")
     m.media = nil
     m.prefs = IslandProfile.coding.preset; shot("14-programar-abierta", notch: notch, .expanded)
+    m.prefs.widgets = [.active, .memory, .uptime, .disk]; shot("22-tu-tiempo", notch: notch, .expanded); m.prefs = IslandProfile.coding.preset
     m.prefs = IslandPrefs(); m.prefs.enabled = true
     m.awakeUntil = nil
     m.page = .power; m.armed = .shutDown
@@ -794,6 +827,18 @@ func tabTests() {
 }
 
 /// The settings inside the main window, drawn off screen.
+@MainActor func activeTimePicture(_ dir: String) {
+    let base = 1_798_632_472.0, spans = [[0, 3828], [4417, 4739], [5133, 5477], [7564, 12403], [12862, 16420], [16743, 17483], [18652, 20811], [21240, 21372], [22750, 23429]].map { $0.map { base + Double($0) } }
+    let past = [0, 14_800, 16_100, 0, 3_000, 21_700, 25_300, 12_540, 0, 0, 60, 15_000, 15_360].enumerated().map { ActiveTime.Day(day: "2026-12-\(17 + $0)", secs: $1, first: nil, last: nil, spans: []) }
+    let today = ActiveTime.Day(day: "2026-12-30", secs: 16_827, first: base, last: base + 23_429, spans: spans)
+    let t = ActiveTime(on: false, gap_secs: 300, today: today, days: past + [today], total_secs: 140_687, average_secs: 15_600)
+    for (name, width) in [("ancha", 820.0), ("estrecha", 420.0)] {
+        let r = ImageRenderer(content: Card(title: L("Tu tiempo en el Mac")) { ActiveTimeDetail(t: t) }.frame(width: width).padding().background(Color(nsColor: .windowBackgroundColor)))
+        r.scale = 2
+        if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/tiempo-\(name).png")) }
+    }
+}
+
 @MainActor func settingsPictures(_ dir: String) {
     let store = Store.shared
     let chat = ChatStore(root: store.root)
@@ -923,6 +968,13 @@ func tabTests() {
     c.surfaces.forEach { $0.panel?.orderOut(nil) }
 }
 
+func activeTimeTests() {
+    check([59, 720, 3600, 16800].map(fmtHours) == ["0 min", "12 min", "1 h 00 min", "4 h 40 min"], "el tiempo se lee en horas y minutos")
+    let j = #"{"on":true,"gap_secs":300,"today":{"day":"2026-12-30","secs":0,"first":null,"last":null,"spans":[]},"days":[{"day":"2026-12-30","secs":60,"first":1.0,"last":61.0,"spans":[[1,61]]}],"total_secs":60,"average_secs":60,"since":1}"#
+    let t = try? JSONDecoder().decode(ActiveTime.self, from: Data(j.utf8))
+    check(t?.today.first == nil && t?.days.first?.spans == [[1, 61]], "la app entiende lo que manda activity.py")
+}
+
 func reportTests() {
     let t = Diagnostics.clean("/Users/gema/Library/x por gema en /Users/gema", home: "/Users/gema", user: "gema")
     check(t == "~/Library/x por <user> en ~", "el diagnóstico no lleva la carpeta ni el nombre: \(t)")
@@ -948,10 +1000,11 @@ if CommandLine.arguments.dropFirst().first == "--window" {
     }
     exit(0)
 }
-summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); mediaTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); englishTests(); placeTests(); textTests(); sessionTests(); trendTests(); prefsTests(); reportTests()
+summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); mediaTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); englishTests(); placeTests(); textTests(); sessionTests(); trendTests(); prefsTests(); activeTimeTests(); reportTests()
 MainActor.assumeIsolated {
     _ = NSApplication.shared
     sizeTests()
+    pomodoroTests()
     videoTests()
     countTests()
     sessionProposalTests()
@@ -959,7 +1012,7 @@ MainActor.assumeIsolated {
     readerTest()
     windowTest()
     raiseTest()
-    if CommandLine.arguments.count > 1 { pictures(CommandLine.arguments[1]); settingsPictures(CommandLine.arguments[1]) }
+    if CommandLine.arguments.count > 1 { activeTimePicture(CommandLine.arguments[1]); pictures(CommandLine.arguments[1]); settingsPictures(CommandLine.arguments[1]) }
 }
 print(failures == 0 ? "Swift: OK" : "Swift: \(failures) fallos")
 exit(failures == 0 ? 0 : 1)

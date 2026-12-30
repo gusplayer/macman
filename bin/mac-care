@@ -40,6 +40,7 @@ mac-care — take care of the Mac with AI
   mac-care worktrees            git working copies (agents create them): size, use, merged branch
   mac-care space [--refresh]    what takes up the disk by category and how to free each one
   mac-care mac                  this Mac's specs and state
+  mac-care time [--days N] [--json]   your time at the Mac: today and the last days (not the agents')
   mac-care security [--all]     security audit: system, startup, network, secrets, AI agents
   mac-care checkup [--json]     scan: what to improve on this Mac, by urgency (only looks, ~10 s)
   mac-care care [--no-clean]    Smart Care now: safe cleanup + full report (by itself, every 7 days)
@@ -77,6 +78,7 @@ mac-care — cuidado del Mac con IA (reemplazo de CleanMyMac)
   mac-care worktrees            copias de trabajo de git (las crean los agentes): tamaño, uso, rama integrada
   mac-care space [--refresh]    qué ocupa el disco por categoría y cómo liberar cada una
   mac-care mac                  características y estado de este Mac
+  mac-care time [--days N] [--json]   tu tiempo frente al Mac: hoy y los últimos días (no el de los agentes)
   mac-care security [--all]     auditoría de seguridad: sistema, arranque, red, secretos, agentes de IA
   mac-care checkup [--json]     escaneo: qué mejorar en este Mac, por urgencia (solo mira, ~10 s)
   mac-care care [--no-clean]    Smart Care ahora: limpieza segura + informe completo (sola, cada 7 días)
@@ -110,6 +112,7 @@ case "$1" in
   checkup) shift; exec "$MC_PYTHON" -I "$BIN/checkup.py" "$@";;
   security) shift; exec "$MC_PYTHON" -I "$BIN/security.py" "$@";;
   space) shift; exec "$MC_PYTHON" -I "$BIN/space.py" "$@";;
+  time) shift; exec "$MC_PYTHON" -I "$BIN/activity.py" "$@";;
   mac) shift; exec "$MC_PYTHON" -I "$BIN/machine.py" "$@";;
   care) shift; exec "$MC_PYTHON" -I "$BIN/care.py" run "$@";;
   report) shift; exec "$MC_PYTHON" -I "$BIN/care.py" latest "$@";;

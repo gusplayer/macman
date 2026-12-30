@@ -68,6 +68,9 @@ Turn it on in the app's settings or with `GUARD_ENABLED=1`. It only does **rever
 | critical | Pauses it, biggest first (`SIGSTOP`, or `docker pause`) |
 | normal for 2 minutes | Resumes everything |
 
+It looks for something to act on every 30 seconds. If memory stays busy, without being critical, for more than
+2 minutes, it looks every 2 minutes.
+
 **What it may pause** (`GUARD_PAUSE`): builds, Docker containers, processes launched by sleeping AI
 sessions, abandoned programs, and the apps listed in `GUARD_APPS` while they are not in front.
 

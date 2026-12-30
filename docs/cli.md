@@ -13,6 +13,7 @@ Settings, or your Mac's. For one command, `MC_LANG=es mac-care …` or `MC_LANG=
 | `mac-care scan [health\|disk]` | Read-only report |
 | `mac-care space [--refresh]` | Disk use by category and how to free each one |
 | `mac-care mac` | Specs and state of this Mac |
+| `mac-care time [--days N] [--json]` | Your time at the Mac, today and the last days. Agents working alone do not count |
 | `mac-care security [--all] [--json]` | Security audit |
 | `mac-care log` / `metrics [n]` | Recent log lines; last samples, one per minute |
 

@@ -42,6 +42,7 @@ let toolLabels: [String: String] = [
     "explore_ports": L("revisando los puertos"),
     "explore_worktrees": L("revisando las copias de trabajo"),
     "mac_specs": L("leyendo las características del Mac"),
+    "active_time": L("sumando tu tiempo en el Mac"),
     "disk_space": L("midiendo el disco"),
     "smart_care_report": L("leyendo el informe semanal"),
     "island_settings": L("leyendo los ajustes de la isla"),

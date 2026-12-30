@@ -261,7 +261,8 @@ struct IslandInvite: View {
 struct GeneralSettings: View {
     @AppStorage("aiMode") private var aiMode = "auto"
     @State private var autoClean = Prefs.careAutoClean
-    @State private var atLogin = Prefs.openAtLogin
+    @State private var atLogin: Bool?            // nil until macOS answers: asking takes ~30 ms, too long for every redraw
+    @State private var activity = Prefs.setting("ACTIVITY") != "0"
     @State private var quietHours = Prefs.setting("QUIET_HOURS") ?? ""
     @State private var language = L10n.choice ?? ""
     @State private var confirmUninstall = false
@@ -282,13 +283,18 @@ struct GeneralSettings: View {
                     Button("Reabrir ahora") { Relaunch.run(Bundle.main.bundleURL) }
                 }
             }
-            Toggle("Abrir al iniciar sesión", isOn: $atLogin).onChange(of: atLogin) { _, v in Prefs.openAtLogin = v }
+            Toggle("Abrir al iniciar sesión", isOn: Binding(get: { atLogin ?? true }, set: { atLogin = $0; Prefs.openAtLogin = $0 }))
+                .disabled(atLogin == nil)
+                .task { atLogin = await Task.detached { Prefs.openAtLogin }.value }
             Toggle("Smart Care semanal con limpieza automática", isOn: $autoClean).onChange(of: autoClean) { _, v in Prefs.careAutoClean = v }
             Picker("Sesiones y cuentas de IA", selection: $aiMode) {
                 Text("Detectar solo").tag("auto"); Text("Mostrar").tag("on"); Text("Ocultar (no uso agentes)").tag("off")
             }
             .onChange(of: aiMode) { _, v in Prefs.applyAIMode(v) }
             Toggle("Descargar los logos de las empresas de tus cuentas", isOn: $logos)
+            Toggle("Medir tu tiempo en el Mac", isOn: $activity).onChange(of: activity) { _, v in Prefs.setSetting("ACTIVITY", v ? "1" : "0") }
+            Text("Guarda a qué horas usaste el teclado o el ratón, nunca qué escribiste ni en qué app. No sale de tu Mac.")
+                .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Text("Acceso total al disco")
                 Spacer()

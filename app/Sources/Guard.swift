@@ -4,7 +4,7 @@ import SwiftUI
 // Memory guard (bin/guard.py, run by the watchman): what it paused right now, its settings, and the
 // "close the app that uses most" confirmation. The guard itself never closes anything.
 
-struct PausedItem: Decodable, Identifiable {
+struct PausedItem: Decodable, Identifiable, Equatable {
     let name: String
     let how: String        // "stop" (paused) | "bg" (lower priority)
     let mb: Int
@@ -26,13 +26,15 @@ final class GuardStore: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
             Task { @MainActor in GuardStore.shared.refresh() }
         }
+        timer?.tolerance = 3
     }
 
     func refresh() {
         let data = FileManager.default.contents(atPath: dir + "/paused.json")
-        paused = data.flatMap { try? JSONDecoder().decode([PausedItem].self, from: $0) } ?? []
+        let now = data.flatMap { try? JSONDecoder().decode([PausedItem].self, from: $0) } ?? []
+        if now != paused { paused = now }              // publishing the same again redraws every screen that shows it
         let size = (try? FileManager.default.attributesOfItem(atPath: dir + "/reserve.bin")[.size] as? Int) ?? 0
-        reserveGB = size / 1_000_000_000
+        if size / 1_000_000_000 != reserveGB { reserveGB = size / 1_000_000_000 }
     }
 
     var stopped: [PausedItem] { paused.filter { $0.how == "stop" } }

@@ -17,6 +17,8 @@ at both sides of it; on other displays it is a small pill.
 
 - Gauges, tools, order and faces can be changed, by dragging or by asking the assistant.
 - Profiles (normal, coding, meeting, battery) each remember their own settings.
+- **Pomodoro**: a work timer with breaks (25 + 5, 50 + 10 or 15 + 3 minutes, and a longer break every four). The closed
+  island shows the minutes left. Breaks start by themselves; the next stretch of work waits for a click. It ends if you quit Macman.
 - While something plays (Spotify, a YouTube tab, most players), it shows the cover, and when open the title
   and controls. Turn it off in Settings → Island → What is playing. It relies on a private macOS interface, so a
   future version of macOS may stop it from working.

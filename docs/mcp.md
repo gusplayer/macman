@@ -39,6 +39,7 @@ args = ["-I", "/path/to/macman/bin/mcp_server.py"]
 | `mac_health` | Memory, swap, disk, CPU, uptime, battery, and a level for each |
 | `top_apps` | Memory and CPU grouped by app |
 | `mac_specs` | Model, chip, RAM, displays, battery health. No serial numbers |
+| `active_time` | Your time at the Mac: today's stretches, and hours, first and last use per day |
 | `metrics_history` | Samples from the last hours, to explain a past slowdown |
 | `recent_alerts` | Last lines of the watchman's log |
 | `crash_history` | Reboots, reset reports and the last panic |

@@ -163,6 +163,18 @@ def t_mac_specs(_):
     return machine.machine_data()
 
 
+def t_active_time(args):
+    import activity
+    d = activity.data(int(args.get("days", 7)))
+    clock = lambda t: t and time.strftime("%H:%M", time.localtime(t))
+    return {"recording": d["on"], "today_hours": round(d["today"]["secs"] / 3600, 2),
+            "today_stretches": [[clock(a), clock(b)] for a, b in d["today"]["spans"]],
+            "days": [{"day": r["day"], "hours": round(r["secs"] / 3600, 2), "first": clock(r["first"]), "last": clock(r["last"])} for r in d["days"]],
+            "average_hours": round(d["average_secs"] / 3600, 2),
+            "note": "Presence at the keyboard, mouse or trackpad, whatever the app; more than %d min without touching them is a pause. "
+                    "Reading or a call without touching anything is not counted. Days without data are 0." % (d["gap_secs"] // 60)}
+
+
 def t_disk_space(args):
     import space
     return space.space_data(refresh=bool(args.get("refresh")))
@@ -395,6 +407,8 @@ TOOLS = {
                          {}, RO),
     "mac_specs": (t_mac_specs, "This computer: model, chip, CPU/GPU cores, RAM, macOS version, uptime, displays, disk, battery health and cycles, thermal state, macOS protections, installed apps count. No serial numbers.",
                   {}, RO),
+    "active_time": (t_active_time, "How long the user was at the Mac today and on the last N days (keyboard, mouse or trackpad in use; AI agents working alone do not count), with today's stretches and the first and last use of each day.",
+                    {"days": {"type": "integer", "description": "default 7"}}, RO),
     "disk_space": (t_disk_space, "What uses the disk by category (system, apps, app data, photos, downloads, project dependencies vs code, Android, Docker, databases, caches…), each with its kind (regenerable / your data / dev data / apps / system), size and how to free it. Cached 6 h; refresh=true measures again (~1 min).",
                    {"refresh": {"type": "boolean"}}, RO),
     "smart_care_report": (t_smart_care_report, "Latest weekly Smart Care report: space freed by the safe cleanup, health, sleeping AI sessions, spend and plan limits per account, unused projects, test databases, Docker leftovers, security summary, recommendations, crash reboots in the week.",
@@ -461,10 +475,10 @@ ISLAND = {
     "style": {"type": "string", "enum": ["face", "faceOnly", "icon"], "description": "how measures look when closed: face and number, only the face, icon and number"},
     "faces": {"type": "array", "items": {"type": "string"}, "minItems": 5, "maxItems": 5,
               "description": "five single emoji: little used, fine, very used, worrying, at the limit. Any theme (animals, hearts, weather…)"},
-    "panel": _list(["memory", "cpu", "disk", "swap", "network", "battery", "account", "topApp", "spend", "uptime"], 4,
-                   "figures of the open island, in order. account = AI account with most room left, topApp = app using most memory, spend = AI spend in 5 h"),
-    "tools": _list(["scan", "dictate", "ask", "awake", "clean", "closeIdle", "power"], 7,
-                   "buttons of the open island, in order. scan = look for what to improve on this Mac, awake = keep the Mac awake for a while, closeIdle = close sleeping AI sessions, power = sleep/restart/shut down"),
+    "panel": _list(["memory", "cpu", "disk", "swap", "network", "battery", "account", "topApp", "spend", "uptime", "active"], 4,
+                   "figures of the open island, in order. account = AI account with most room left, topApp = app using most memory, spend = AI spend in 5 h, active = the user's time at the Mac today"),
+    "tools": _list(["scan", "dictate", "ask", "awake", "pomodoro", "clean", "closeIdle", "power"], 7,
+                   "buttons of the open island, in order. scan = look for what to improve on this Mac, awake = keep the Mac awake for a while, pomodoro = work timer with breaks, closeIdle = close sleeping AI sessions, power = sleep/restart/shut down"),
     "screen": {"type": "string", "enum": ["all", "notch", "main"], "description": "displays that show it"},
     "always_visible": {"type": "boolean", "description": "false: only when something happens"},
     "open_on_hover": {"type": "boolean", "description": "false: only a click opens it"},

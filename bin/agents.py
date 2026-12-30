@@ -967,8 +967,34 @@ def annotate_limits(data):
     return data
 
 
-def limits_data(max_age=900, refresh=False, serial=False):
-    """Plan, login and usage windows for every account; cached `max_age` seconds."""
+UNUSED_MAX_AGE = 3 * 3600
+
+
+def used_since(folder, ts):
+    """Whether an account's folder has a transcript written after `ts` (a few ms: dates only)."""
+    for sub in ("projects", "sessions"):          # Claude, Codex
+        for root, _, files in os.walk(os.path.join(folder, sub)):
+            for f in files:
+                try:
+                    if f.endswith(".jsonl") and os.path.getmtime(os.path.join(root, f)) > ts:
+                        return True
+                except OSError:
+                    pass
+    return False
+
+
+def still_true(folder, old):
+    """The last reading of an account that nobody has used since: its limits have not moved. Each
+    question starts a Node process (~5 s of CPU), so the watchman does not ask again; after 3 hours
+    it does, because the same plan can be used from the web or from another computer."""
+    at = (old or {}).get("at") or 0
+    return bool(old and old.get("loggedIn") and old.get("status") not in ("error", "expired", None)
+                and 0 <= time.time() - at < UNUSED_MAX_AGE and not used_since(folder, at))
+
+
+def limits_data(max_age=900, refresh=False, serial=False, only_used=False):
+    """Plan, login and usage windows for every account; cached `max_age` seconds. `only_used`: the
+    accounts nobody has used since their last reading keep it (see still_true)."""
     try:
         cached = json.load(open(LIMITS_FILE))
     except (OSError, ValueError):
@@ -979,9 +1005,12 @@ def limits_data(max_age=900, refresh=False, serial=False):
     if not binary:
         return {"checked": time.time(), "error": "claude CLI not found", "accounts": {}}
     import concurrent.futures as cf
+    before = cached.get("accounts") or {} if only_used else {}
 
     def one(cdir):
         acct = account_of(cdir)
+        if still_true(cdir, before.get(acct)):
+            return acct, before[acct]
         info = account_info(cdir, binary)
         info["provider"] = "claude"
         if info.get("loggedIn"):
@@ -993,12 +1022,16 @@ def limits_data(max_age=900, refresh=False, serial=False):
                        for k, v in (rl.get("unifiedWindows") or {}).items()}
             info.update({"status": rl.get("status"), "windows": windows,
                          "using_overage": rl.get("isUsingOverage")})
+        info["at"] = time.time()
         return acct, info
 
     cbin = codex_bin()
 
     def one_codex(home):
-        return codex_key(home), codex_account(home, cbin)
+        acct = codex_key(home)
+        if still_true(home, before.get(acct)):
+            return acct, before[acct]
+        return acct, dict(codex_account(home, cbin), at=time.time())
 
     with cf.ThreadPoolExecutor(max_workers=1 if serial else len(CONFIG_DIRS) + len(CODEX_HOMES)) as pool:
         claude_jobs = pool.map(one, CONFIG_DIRS)
@@ -1009,7 +1042,7 @@ def limits_data(max_age=900, refresh=False, serial=False):
     os.makedirs(STATE, exist_ok=True)
     with open(LIMITS_HISTORY, "a") as h:
         for acct, a in accounts.items():
-            for key, w in (a.get("windows") or {}).items():
+            for key, w in ({} if a is before.get(acct) else a.get("windows") or {}).items():
                 h.write(json.dumps({"ts": data["checked"], "acct": acct, "win": key, "pct": w["used_pct"],
                                     "resets": w.get("resets_at")}) + "\n")
     save_json(LIMITS_FILE, data)
@@ -1035,7 +1068,7 @@ def fmt_reset(ts):
 
 
 def cmd_limits(refresh, as_json, serial=False, alerts=None):
-    data = limits_data(refresh=refresh, serial=serial)
+    data = limits_data(refresh=refresh, serial=serial, only_used=alerts is not None)      # alerts: the watchman
     if alerts is not None:
         for row in limit_alerts(data, alerts):
             print("\t".join(" ".join(c.split()) for c in row))

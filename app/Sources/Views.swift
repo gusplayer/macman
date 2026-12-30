@@ -153,27 +153,35 @@ struct HistoryCard: View {
         Card(title: L("Memoria disponible, últimas 3 horas"),
              subtitle: L("Si baja mucho, el Mac empieza a ir lento.")) {
             if let pts = store.full?.history, pts.count > 1 {
-                Chart(pts) { p in
-                    AreaMark(x: .value("Hora", p.date), y: .value("Libre", p.avail))
-                        .foregroundStyle(.blue.opacity(0.15))
-                    LineMark(x: .value("Hora", p.date), y: .value("Libre", p.avail))
-                        .foregroundStyle(.blue)
-                }
-                .chartYScale(domain: 0...100)
-                .chartYAxis { AxisMarks(values: [0, 25, 50, 75, 100]) { v in
-                    AxisGridLine(); AxisValueLabel { Text("\(v.as(Int.self) ?? 0)%") }
-                } }
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .minute, count: 30)) { _ in
-                        AxisGridLine()
-                        AxisValueLabel(format: .dateTime.hour().minute())
-                    }
-                }
-                .frame(height: 160)
+                HistoryChart(pts: pts).equatable()
             } else {
                 Text("Aún no hay suficiente historial.").foregroundStyle(.secondary).frame(height: 160)
             }
         }
+    }
+}
+
+/// On its own, so the memory and CPU readings of every 5 s do not draw the chart again.
+private struct HistoryChart: View, Equatable {
+    let pts: [HistPoint]
+    var body: some View {
+        Chart(pts) { p in
+            AreaMark(x: .value("Hora", p.date), y: .value("Libre", p.avail))
+                .foregroundStyle(.blue.opacity(0.15))
+            LineMark(x: .value("Hora", p.date), y: .value("Libre", p.avail))
+                .foregroundStyle(.blue)
+        }
+        .chartYScale(domain: 0...100)
+        .chartYAxis { AxisMarks(values: [0, 25, 50, 75, 100]) { v in
+            AxisGridLine(); AxisValueLabel { Text("\(v.as(Int.self) ?? 0)%") }
+        } }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .minute, count: 30)) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.hour().minute())
+            }
+        }
+        .frame(height: 160)
     }
 }
 
@@ -485,13 +493,17 @@ struct SpendView: View {
             ProgressView("Calculando…").frame(maxWidth: .infinity, minHeight: 200)
         }
     }
+}
 
-    private func shortDay(_ d: String) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        guard let date = f.date(from: d) else { return d }
-        let o = DateFormatter(); o.locale = L10n.locale; o.dateFormat = "EEE d"
-        return o.string(from: date)
-    }
+func shortDay(_ d: String) -> String {
+    guard let date = DayFormat.read.date(from: d) else { return d }
+    return DayFormat.short.string(from: date)
+}
+
+/// Made once: the charts ask for every bar, and a formatter is the slow part.
+private enum DayFormat {
+    static let read: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
+    static let short: DateFormatter = { let f = DateFormatter(); f.locale = L10n.locale; f.dateFormat = "EEE d"; return f }()
 }
 
 func relative(_ ts: Double) -> String {

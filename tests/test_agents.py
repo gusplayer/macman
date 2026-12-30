@@ -229,6 +229,43 @@ class Limits(unittest.TestCase):
         rows = agents.limit_alerts(agents.annotate_limits({"accounts": {"work": acct(95), "personal": acct(95), "other": acct(95, "b@x")}}), 90)
         self.assertEqual([r[2] for r in rows], ["Cuenta other: 95% del límite de 5 horas", "Cuentas personal y work: 95% del límite de 5 horas"])
 
+    def test_an_unused_account_is_not_asked_again(self):
+        now = time.time()
+        with tempfile.TemporaryDirectory() as d:
+            used, quiet = (os.path.join(d, n) for n in (".claude-used", ".claude-quiet"))
+            for c, age in ((used, 60), (quiet, 7200)):
+                os.makedirs(os.path.join(c, "projects", "p"))
+                t = os.path.join(c, "projects", "p", "s.jsonl")
+                open(t, "w").close()
+                os.utime(t, (now - age, now - age))
+            old = lambda at, **k: dict({"loggedIn": True, "status": "allowed", "at": at, "windows": {"five_hour": {"used_pct": 7, "resets_at": now + 60}}}, **k)
+            self.assertFalse(agents.still_true(used, old(now - 1800)))
+            self.assertTrue(agents.still_true(quiet, old(now - 1800)))
+            self.assertFalse(agents.still_true(quiet, old(now - agents.UNUSED_MAX_AGE - 1)))     # used from elsewhere, maybe
+            for bad in (None, {}, old(now - 1800, status="error"), old(now - 1800, loggedIn=False), old(now + 600)):
+                self.assertFalse(agents.still_true(quiet, bad))
+
+            asked = []
+            saved = (agents.CONFIG_DIRS, agents.CODEX_HOMES, agents.claude_bin, agents.account_info, agents.probe_limits)
+            agents.CONFIG_DIRS, agents.CODEX_HOMES, agents.claude_bin = [used, quiet], [], lambda: "claude"
+            agents.account_info = lambda c, b: {"loggedIn": True}
+            agents.probe_limits = lambda c, b: asked.append(c) or {"status": "allowed", "unifiedWindows": {"five_hour": {"utilization": 0.5, "resetsAt": now + 60}}}
+            try:
+                for a in (agents.account_of(used), agents.account_of(quiet)):
+                    self.assertNotIn(a, ("personal",))
+                agents.save_json(agents.LIMITS_FILE, {"checked": now - 1800, "accounts": {agents.account_of(c): old(now - 1800) for c in (used, quiet)}})
+                got = agents.limits_data(refresh=True, only_used=True)["accounts"]
+                self.assertEqual(asked, [used])
+                self.assertEqual([got[agents.account_of(c)]["windows"]["five_hour"]["used_pct"] for c in (used, quiet)], [50, 7])
+                with open(agents.LIMITS_HISTORY) as h:
+                    self.assertEqual([json.loads(l)["acct"] for l in h], [agents.account_of(used)])      # nothing new was read of the other
+                asked.clear()
+                agents.limits_data(refresh=True)              # the user's own "Actualizar" asks everybody
+                self.assertEqual(sorted(asked), sorted([used, quiet]))
+            finally:
+                agents.CONFIG_DIRS, agents.CODEX_HOMES, agents.claude_bin, agents.account_info, agents.probe_limits = saved
+                os.remove(agents.LIMITS_FILE)
+
     def test_history_is_read_from_its_end(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "h")

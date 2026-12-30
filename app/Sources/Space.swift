@@ -62,7 +62,8 @@ let kindStyle: [String: (label: String, color: Color)] = [
 struct SpaceView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var router = Router.shared
-    @State private var data: SpaceData?
+    private static var kept: SpaceData?          // shown at once when the user comes back, while it is read again
+    @State private var data: SpaceData? = SpaceView.kept
     @State private var loading = false
     @State private var selected: String?
     @State private var plan: CleanPlan?
@@ -112,16 +113,23 @@ struct SpaceView: View {
         var r = await Store.read(SpaceData.self, [refresh ? "space-refresh" : "space"])
         // an old measurement comes back at once while the engine measures again: pick up the new one
         while case .success(let d) = r, d.refreshing == true, !Task.isCancelled {
-            withAnimation(.snappy) { data = d }
+            show(d)
             try? await Task.sleep(for: .seconds(10))
             if Task.isCancelled { break }
             r = await Store.read(SpaceData.self, ["space"])
         }
         loading = false
         switch r {
-        case .success(let d): error = nil; withAnimation(.snappy) { data = d }
+        case .success(let d): error = nil; show(d)
         case .failure(let e): error = e.message
         }
+    }
+
+    /// The bars move to a new measurement. The first one just appears: fading the whole screen in took
+    /// ~1 s of CPU and 100 MB of graphics memory.
+    private func show(_ d: SpaceData) {
+        withAnimation(data == nil ? nil : .snappy) { data = d }
+        Self.kept = d
     }
 
     private func runTriggered() {
@@ -353,6 +361,7 @@ struct EmptyQuarantineButton: View {
 
 struct QuarantineCard: View {
     @EnvironmentObject var store: Store
+    @State private var loaded = false       // the first reading appears without moving the whole screen
     @State private var batches: [QBatch] = []
     @State private var message: String?
     @State private var failed = false
@@ -383,7 +392,7 @@ struct QuarantineCard: View {
     }
 
     private func load() async {
-        if let b = await QBatch.all(root: store.root) { withAnimation { batches = b } }
+        if let b = await QBatch.all(root: store.root) { withAnimation(loaded ? .default : nil) { batches = b }; loaded = true }
     }
 
     private func act(_ args: [String], _ ok: String) async {

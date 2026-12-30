@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Much lighter**: AI sessions used a whole CPU core while it was on screen and now uses 2 to 4 % of one. Space, Protection
+  and My Mac show their last reading at once, and alerts reach the app as soon as the watchman writes them.
+- The watchman asks for plan limits only for accounts used since the last reading, and every 3 hours for the rest. While a
+  memory warning lasts, the guard looks for something to slow down every 2 minutes instead of every 30 seconds.
+- **Your time at the Mac**: today and the last days, in My Mac, the island, `mac-care time` and MCP. It counts keyboard,
+  mouse and trackpad, not what agents do alone, and stays on your Mac.
+- **Pomodoro in the island**: a work timer with breaks, visible while the island is closed.
 - **What is playing, in the island**: song or video with its controls, and a panel under the island with the
   song or the YouTube video, in three sizes.
 - **Sessions outside Warp**: Claude Code panels in VS Code and Cursor, and the exact tab in Terminal and iTerm.

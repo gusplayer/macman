@@ -1,6 +1,11 @@
 import json
 import os
+import pwd
 import sys
+
+# Several tests write and delete the files where Macman keeps its data: never in the real ones.
+if os.path.realpath(os.path.expanduser("~")) == os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir):
+    sys.exit("These tests need an empty HOME. Run them with tests/run.sh")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "bin"))

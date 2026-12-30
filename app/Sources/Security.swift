@@ -23,7 +23,9 @@ let categoryIcons: [String: String] = [
 
 struct SecurityView: View {
     @EnvironmentObject var store: Store
-    @State private var audit: Audit?
+    /// The last audit, for when the user comes back: it takes ~2 s and changes slowly.
+    private static var kept: (audit: Audit, at: Date)?
+    @State private var audit: Audit? = SecurityView.kept?.audit
     @State private var error: String?
     @State private var loading = false
     @State private var showInfo = false
@@ -45,7 +47,7 @@ struct SecurityView: View {
                 LoadingSkeleton(title: L("Revisando la seguridad del Mac"))
             }
         }
-        .task { if audit == nil { await load() } }
+        .task { if Date().timeIntervalSince(Self.kept?.at ?? .distantPast) > 600 { await load() } }
         .toolbar {
             ToolbarItem { Button { Task { await load() } } label: { Label("Volver a revisar", systemImage: "arrow.clockwise") }.disabled(loading) }
         }
@@ -57,7 +59,7 @@ struct SecurityView: View {
         loading = false
         error = nil
         switch r {
-        case .success(let a): withAnimation(.snappy) { audit = a }
+        case .success(let a): audit = a; Self.kept = (a, Date())      // no animation: fading the whole list in took ~1 s of CPU
         case .failure(let e): error = e.message
         }
     }

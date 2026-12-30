@@ -56,6 +56,7 @@ final class LiveSampler: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        timer?.tolerance = 0.3
     }
 
     func stop() { timer?.invalidate(); timer = nil }
@@ -393,8 +394,9 @@ struct HeaderStat: View {
 }
 
 /// Working: pulsing dot. Waiting: steady blue. Paused / sleeping: symbols.
-/// The pulse is an SF Symbol effect (rendered by Core Animation): a SwiftUI `repeatForever`
-/// animation re-laid out the whole window and kept the app at ~40 % CPU.
+/// The pulse is a layer animation, which macOS draws on its own. Anything SwiftUI animates forever
+/// composes the whole screen again on every frame: `repeatForever` took ~40 % CPU and the symbol
+/// effect `.pulse`, a whole core on a thread of its own.
 struct StatusDot: View {
     let state: SessionState
     var size: CGFloat = 10
@@ -404,8 +406,7 @@ struct StatusDot: View {
         Group {
             switch state {
             case .working:
-                Image(systemName: "circle.fill").font(.system(size: size)).foregroundStyle(.green)
-                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                PulsingDot(moving: !reduceMotion).frame(width: size * 1.1, height: size * 1.1)
             case .waiting:
                 Image(systemName: "circle.fill").font(.system(size: size)).foregroundStyle(.blue)
             case .paused:

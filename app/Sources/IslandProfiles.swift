@@ -24,7 +24,7 @@ enum IslandProfile: String, CaseIterable, Identifiable {
         case .coding:
             p.left = [.sessions, .cpu]; p.right = [.memory, .network]
             p.widgets = [.cpu, .memory, .account, .topApp]
-            p.tools = [.ask, .dictate, .scan, .closeIdle, .awake]
+            p.tools = [.ask, .dictate, .scan, .pomodoro, .closeIdle, .awake]
         case .meeting:
             p.left = []; p.right = [.battery]; p.style = .icon; p.hover = false; p.media = false
             p.widgets = [.battery, .network, .memory, .cpu]

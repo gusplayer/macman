@@ -57,9 +57,10 @@ struct IslandRoot: View {
                 SummaryBar(model: model, controller: controller, notch: surface.geo.notch.width)
             } else {
                 if let t = model.media {
-                    MediaArt(track: t, size: IslandMetrics.mediaCell).padding(.trailing, model.prefs.left.isEmpty ? 0 : IslandMetrics.between)
+                    MediaArt(track: t, size: IslandMetrics.mediaCell).padding(.trailing, model.prefs.left.isEmpty && model.pomodoro == nil ? 0 : IslandMetrics.between)
                         .accessibilityHidden(false).accessibilityLabel((t.playing ? L("Suena: ") : L("En pausa: ")) + t.title)
                 }
+                if let p = model.pomodoro { PomodoroCell(p: p).padding(.trailing, model.prefs.left.isEmpty ? 0 : IslandMetrics.between) }
                 WingSide(items: model.prefs.left, model: model)
                 Spacer(minLength: 0)          // the notch, when there is one
                 WingSide(items: model.prefs.right, model: model)
@@ -360,6 +361,7 @@ struct ExpandedView: View {
             switch model.page {
             case .power: power
             case .awake: awake
+            case .pomodoro: PomodoroPage(model: model, controller: controller)
             case .sessions: IslandSessionsPage(model: model, controller: controller)
             case .profiles: ProfilesPage(model: model, controller: controller)
             case .memory, .cpu: AppsPage(byCPU: model.page == .cpu, model: model, controller: controller, store: store)
@@ -372,8 +374,10 @@ struct ExpandedView: View {
                 }
                 sessions
                 if let t = model.media { MediaCard(track: t, controller: controller) }
-                if !model.prefs.tools.isEmpty {
-                    HStack(spacing: 8) { ForEach(model.prefs.tools) { t in ToolButton(tool: t, awake: t == .awake ? model.awakeUntil : nil) { controller.use(t) } } }
+                if !model.tools.isEmpty {
+                    HStack(spacing: 8) { ForEach(model.tools) { t in
+                        if t == .pomodoro, let p = model.pomodoro { PomodoroTool(p: p) { controller.use(t) } } else { ToolButton(tool: t, awake: t == .awake ? model.awakeUntil : nil) { controller.use(t) } }
+                    } }
                         .frame(height: IslandMetrics.tools)
                 }
             }
@@ -652,6 +656,9 @@ struct WidgetView: View {
         case .uptime:
             let h = Int(ProcessInfo.processInfo.systemUptime / 3600)
             return Reading(title: L("Encendido"), value: h >= 48 ? L("\(h / 24) días") : "\(h) h", detail: h > 72 ? L("reiniciar lo refresca") : "")
+        case .active:
+            guard let t = store.full?.active, t.on || t.today.secs > 0 else { return Reading(title: L("Tu tiempo hoy"), value: "–", detail: L("sin datos")) }
+            return Reading(title: L("Tu tiempo hoy"), value: fmtHours(t.today.secs), detail: t.today.first.map { L("desde las \(fmtTime($0))") } ?? "")
         }
     }
 

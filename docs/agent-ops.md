@@ -51,8 +51,8 @@ Macman sends **one minimal request per account** to the smallest model. The resu
 minutes.
 
 The watchman repeats this in the background only with `LIMIT_PROBES=1`, and never while memory or disk are
-critical. The setting is off in `config.sh`; the app turns it on unless you turn AI features off. Smart
-Care also asks once per run if the saved data is over an hour old, whatever that setting says.
+critical. It asks only for accounts used since their last reading, and every 3 hours for the rest. The
+setting is off in `config.sh`; the app turns it on unless you turn AI features off. Smart Care also asks once per run if the saved data is over an hour old, whatever that setting says.
 
 For Codex, each `~/.codex` or `~/.codex-<name>` folder is an account. Its limits come with a minimal
 `codex exec` request. `codex login status` is not enough: it says "Logged in" even with an expired token.
@@ -61,4 +61,3 @@ For Codex, each `~/.codex` or `~/.codex-<name>` folder is an account. Its limits
 
 - Cursor and Gemini are not detected.
 - A session with no messages yet shows 0 tokens.
-- Fast mode and Haiku 5.5's higher price above 100 K tokens are not included in the cost.

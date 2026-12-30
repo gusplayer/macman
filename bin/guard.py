@@ -376,7 +376,8 @@ def resume_all(why):
     return {"resumed": len(state) - len(kept), "failed": [r["name"] for r in kept]}
 
 
-def step(level, c):
+def step(level, c, look=True):
+    """`look`: False only gives back what is due; searching for more to act on is the slow part."""
     state = load(STATE_FILE, [])
     history = load(HISTORY_FILE, {})
     now = time.time()
@@ -401,7 +402,7 @@ def step(level, c):
         if r["how"] == "stop" or r["key"] not in held:
             held[r["key"]] = r
     acted = []
-    for item in candidates(c):
+    for item in candidates(c) if look else []:
         prev = held.get(item["key"])
         if prev and (prev["how"] == "stop" or how == "bg"):
             continue                                   # already at this step or further
@@ -473,7 +474,7 @@ def main(argv):
     c = conf()
     if cmd == "step":
         with locked():
-            res = step(int(argv[1]), c)
+            res = step(int(argv[1]), c, look="hold" not in argv[2:])
     elif cmd == "resume":
         res = resume_all("a pedido")
     elif cmd == "reserve":

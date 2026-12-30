@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 
 from helpers import ROOT  # noqa: F401  (puts bin/ on the path)
 import guard
@@ -108,6 +109,17 @@ class PauseResume(unittest.TestCase):
         time.sleep(0.1)
         self.assertFalse(state_of(self.p.pid).startswith("T"))
         self.assertFalse(os.path.exists(guard.STATE_FILE))
+
+    def test_holding_gives_back_without_looking(self):
+        guard.step(2, conf())
+        time.sleep(0.1)       # a signal takes a moment to show
+        self.assertIn("T", state_of(self.p.pid))
+        with unittest.mock.patch.object(guard, "candidates", side_effect=AssertionError("searched")):
+            guard.step(2, conf(), look=False)
+            self.assertIn("T", state_of(self.p.pid))           # not due yet
+            guard.step(2, conf(max_s=0), look=False)
+        time.sleep(0.1)
+        self.assertNotIn("T", state_of(self.p.pid))
 
     def test_expired_pause_comes_back_and_is_not_repaused(self):
         guard.step(2, conf())

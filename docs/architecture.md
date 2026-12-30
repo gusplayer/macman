@@ -78,6 +78,7 @@ Everything is in `~/Library/Application Support/mac-care/`:
 | File or folder | Contents |
 |---|---|
 | `metrics/YYYY-MM-DD.csv` | One sample per minute, kept for 14 days |
+| `activity/` | When you were at the Mac, as start and end times. Kept until you delete it |
 | `alerts.jsonl` | Alerts, with the state of the Mac at that moment |
 | `usage-cache.json` | Token totals per hour and model, taken from transcripts |
 | `limits.json` | Last known plan limits |

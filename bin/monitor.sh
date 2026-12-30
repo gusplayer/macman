@@ -12,6 +12,7 @@ mkdir -p "$METRICS_DIR"
 warn_since=0
 calm_since=0
 last_guard=0
+last_look=0
 last_sample=0
 last_watch=0
 last_limits=0
@@ -91,6 +92,36 @@ trend() {
   tick=$(( tick + 1 ))
 }
 
+# Time at the Mac: the last key, click or move (one cheap ioreg), as stretches "start end" that
+# activity.py adds up. Never what was typed nor where. `now` is the stretch going on; it goes to `spans`
+# when it ends, and every half hour in case the Mac freezes (the reader joins them).
+ACT_DIR="$MC_STATE/activity"
+act_start=0; act_last=0; act_floor=0; last_act=0; last_round=0
+activity_load() {
+  mkdir -p "$ACT_DIR"
+  read -r act_start act_last 2>/dev/null < "$ACT_DIR/now"
+  case "$act_start" in ''|*[!0-9]*) act_start=0;; esac
+  case "$act_last" in ''|*[!0-9]*) act_start=0; act_last=0;; esac
+}
+activity() {
+  local idle last
+  idle=$(ioreg -r -c IOHIDSystem -d 1 -k HIDIdleTime 2>/dev/null)
+  case "$idle" in *'"HIDIdleTime" = '[0-9]*) ;; *) return;; esac
+  idle=${idle##*'"HIDIdleTime" = '}; idle=${idle%%[!0-9]*}
+  last=$(( now - idle / 1000000000 ))
+  # after a sleep the counter goes on from where it was: only what is touched from then on is known
+  [ "$last" -ge "$act_floor" ] && [ "$last" -gt "$act_last" ] || return
+  if [ "$act_start" -eq 0 ] || [ $(( last - act_last )) -gt "$ACTIVE_GAP_SECS" ]; then
+    [ "$act_start" -gt 0 ] && echo "$act_start $act_last" >> "$ACT_DIR/spans"
+    act_start=$last
+  elif [ $(( last - act_start )) -ge 1800 ]; then
+    echo "$act_start $last" >> "$ACT_DIR/spans"
+    act_start=$last
+  fi
+  act_last=$last
+  echo "$act_start $act_last" > "$ACT_DIR/now"
+}
+
 # its own code and the app's settings: when either changes, exit and let launchd start it again
 # (so a new version runs, and switching the guard on or off in the app applies at once). Every
 # round compares dates with a reference file (no process); once a minute, the exact dates, which
@@ -113,8 +144,15 @@ CODE_STAMP=$(stamp)
 : > "$CODE_REF"
 CLOCK=$(( $(date +%s) - SECONDS ))   # epoch without calling date every round (SECONDS counts sleep too)
 disk_mb=99999999   # until df answers: never an alarm for not knowing
+# the limits read before this start still count: asking every account again costs ~15 s of CPU
+last_limits=$(stat -f %m "$MC_STATE/limits.json" 2>/dev/null); last_limits=${last_limits:-0}
 log "monitor start (pid $$)"
 check_crash_reboot
+if [ "${ACTIVITY:-1}" = 1 ]; then
+  activity_load
+  # the first time, the days macOS still remembers
+  [ -f "$ACT_DIR/imported" ] || nohup nice -n 15 "$MC_PYTHON" -I "$MC_DIR/bin/activity.py" import </dev/null >/dev/null 2>&1 &
+fi
 # the guard was switched off with something still paused: undo it now
 [ -s "$MC_STATE/paused.json" ] && [ "${GUARD_ENABLED:-0}" != 1 ] && "$MC_PYTHON" -I "$MC_DIR/bin/guard.py" resume >/dev/null 2>&1
 
@@ -124,6 +162,9 @@ while true; do
   changed && { log "monitor: code or settings changed, restarting"; exit 0; }
   read_metrics
   trend
+  [ "$last_round" -gt 0 ] && [ $(( now - last_round )) -gt 60 ] && act_floor=$now   # the Mac slept
+  last_round=$now
+  [ "${ACTIVITY:-1}" = 1 ] && [ $(( now - last_act )) -ge "$ACTIVE_EVERY" ] && { last_act=$now; activity; }
 
   # Memory: 1 = pressure sustained, still time to act calmly; 2 = the Mac may freeze: the kernel
   # says so, or there is pressure and no disk left for swap, or swap is eating the last of the disk.
@@ -184,9 +225,16 @@ while true; do
   # Memory guard (opt-in, reversible: guard.py). It runs only while memory is under pressure or
   # something is still paused, so the normal loop stays as cheap as before.
   if [ "$mem" -eq 0 ]; then [ "$calm_since" -eq 0 ] && calm_since=$now; else calm_since=0; fi
-  if [ "${GUARD_ENABLED:-0}" = 1 ] && [ "$mem" -ge 1 ] && [ $(( now - last_guard )) -ge 30 ]; then
-    last_guard=$now
+  # Looking for something to act on costs ~350 ms of CPU: every 30 s while it is critical or has just
+  # begun, every 2 min while a warning lasts. In between, "hold" only gives back what is due (~30 ms).
+  look_every=30
+  [ "$mem" -eq 1 ] && [ $(( now - warn_since )) -ge 120 ] && look_every=120
+  if [ "${GUARD_ENABLED:-0}" = 1 ] && [ "$mem" -ge 1 ] && [ $(( now - last_look )) -ge "$look_every" ]; then
+    last_guard=$now; last_look=$now
     "$MC_PYTHON" -I "$MC_DIR/bin/guard.py" step "$mem" >/dev/null 2>&1 &
+  elif [ "${GUARD_ENABLED:-0}" = 1 ] && [ "$mem" -ge 1 ] && [ -s "$MC_STATE/paused.json" ] && [ $(( now - last_guard )) -ge 30 ]; then
+    last_guard=$now
+    "$MC_PYTHON" -I "$MC_DIR/bin/guard.py" step "$mem" hold >/dev/null 2>&1 &
   elif [ -s "$MC_STATE/paused.json" ] && [ $(( now - last_guard )) -ge 30 ] && \
        { [ "${GUARD_ENABLED:-0}" != 1 ] || { [ "$mem" -eq 0 ] && [ $(( now - calm_since )) -ge 120 ]; }; }; then
     last_guard=$now

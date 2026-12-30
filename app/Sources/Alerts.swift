@@ -189,9 +189,36 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { AlertCenter.shared.checkPermission() }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.drain() }
+        watch()
+        // in case the file did not exist yet, or was replaced without telling
+        timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.drain(); self?.watch() }
         }
+        timer?.tolerance = 5
+    }
+
+    private var watcher: DispatchSourceFileSystemObject?
+
+    /// macOS says when the watchman writes an alert: sooner than looking every few seconds, and free
+    /// the rest of the time.
+    private func watch() {
+        guard watcher == nil else { return }
+        let fd = open(queue, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let w = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.extend, .write, .delete, .rename], queue: .main)
+        w.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, let w = self.watcher else { return }
+                if !w.data.isDisjoint(with: [.delete, .rename]) {      // trimmed: another file has its name now
+                    w.cancel(); self.watcher = nil
+                    self.watch()
+                }
+                self.drain()
+            }
+        }
+        w.setCancelHandler { close(fd) }
+        w.resume()
+        watcher = w
     }
 
     private func checkPermission() {
