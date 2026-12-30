@@ -1,0 +1,35 @@
+# Privacy
+
+Macman has no server, no account and no telemetry. What it learns stays in
+`~/Library/Application Support/mac-care/` and `~/Library/Logs/mac-care.log`.
+
+## What it reads
+
+- Running processes: their command lines and two Claude Code environment variables.
+- Claude Code and Codex transcripts, for token counts, dates and models.
+- Account details from the Claude and Codex logins: email, organization and plan.
+- Names, sizes and dates in your code folders, databases and Docker.
+- `.env` files, for the **names** of variables. Values are not kept or shown.
+
+## What leaves your Mac
+
+| Connection | When | What is sent |
+|---|---|---|
+| Your AI provider, through `claude` or `codex` | You use the assistant, or an agent calls an MCP tool | Your question and the results of the tools it uses: names of processes, projects and accounts, sizes, command lines, log lines |
+| Your AI provider | Plan limits are refreshed: when you ask, in the background if allowed, and in the weekly Smart Care | One minimal request per account |
+| Company websites | An account shows its organization's logo | A request for the icon |
+| The update feed | Once a day, only in builds that have one configured | A normal web request |
+| Apple | You download a dictation language | Handled by macOS |
+
+Building from source also downloads Python and Sparkle from GitHub.
+
+Values that look like credentials are masked before a tool returns them. The masking is based on patterns
+and can miss an unusual secret, so think twice before using the assistant on a Mac whose process or project
+names are confidential.
+
+## Turning things off
+
+- AI features can be turned off in the app's settings.
+- `LIMIT_PROBES=0` stops the watchman's background plan checks. The app sets it to 1 unless AI features are
+  off. Smart Care still asks once per run, for the accounts where `claude` or `codex` is signed in.
+- `mac-care uninstall-self --yes` removes everything, including the data.

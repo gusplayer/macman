@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Macman: dormir pestañas",
+  "version": "1.0.0",
+  "description": "Duerme las pestañas que no usas cuando al Mac le falta memoria. Se recargan al volver a ellas.",
+  "permissions": ["tabs", "system.memory", "alarms"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "Macman: dormir pestañas" }
+}

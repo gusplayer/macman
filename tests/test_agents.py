@@ -1,0 +1,224 @@
+import datetime as dt
+import json
+import os
+import tempfile
+import time
+import unittest
+import unittest.mock
+
+from helpers import assistant, write_jsonl
+import agents
+
+
+class TranscriptParsing(unittest.TestCase):
+    def test_one_message_counted_once_with_its_final_usage(self):
+        # Claude Code writes one line per content block with the same message id
+        p = write_jsonl(os.path.join(agents.STATE, "t", "a.jsonl"), [
+            assistant("m1", "claude-opus-5-5", "2026-10-21T10:00:00Z", input_tokens=10, output_tokens=1),
+            assistant("m1", "claude-opus-5-5", "2026-10-21T10:00:01Z", input_tokens=10, output_tokens=50),
+            assistant("m2", "claude-opus-5-5", "2026-10-21T10:05:00Z", output_tokens=5,
+                      cache_creation_input_tokens=1000, cache_creation={"ephemeral_1h_input_tokens": 400}),
+        ])
+        scan = agents.scan_claude_file(p)
+        totals = [sum(b[i] for b in scan["buckets"].values()) for i in range(6)]
+        self.assertEqual(totals, [10, 55, 0, 600, 400, 2])   # input, output, read, write5m, write1h, messages
+        self.assertEqual(scan["cwd"], "/tmp/proj")
+
+    def test_synthetic_and_usage_less_lines_are_ignored(self):
+        p = write_jsonl(os.path.join(agents.STATE, "t", "b.jsonl"), [
+            {"type": "user", "message": {"role": "user", "content": "hola"}},
+            assistant("x", "<synthetic>", "2026-10-21T10:00:00Z", output_tokens=99),
+        ])
+        self.assertEqual(agents.scan_claude_file(p)["buckets"], {})
+
+    def test_codex_repeated_token_events_count_once(self):
+        ev = {"type": "event_msg", "timestamp": "2026-10-21T10:00:00Z",
+              "payload": {"type": "token_count", "info": {"total_token_usage": {"total_tokens": 100},
+                                                          "last_token_usage": {"input_tokens": 80, "cached_input_tokens": 30, "output_tokens": 20}}}}
+        p = write_jsonl(os.path.join(agents.STATE, "t", "c.jsonl"), [
+            {"type": "session_meta", "payload": {"cwd": "/tmp/repo"}},
+            {"type": "turn_context", "payload": {"model": "gpt-5.5"}},
+            ev, ev,
+        ])
+        scan = agents.scan_codex_file(p)
+        self.assertEqual(scan["cwd"], "/tmp/repo")
+        (key, b), = scan["buckets"].items()
+        self.assertTrue(key.endswith("|gpt-5.5"))
+        self.assertEqual(b[:3] + [b[5]], [50, 20, 30, 1])
+
+
+class Pricing(unittest.TestCase):
+    def test_longest_prefix_and_dated_ids(self):
+        self.assertAlmostEqual(agents.cost([1_000_000, 0, 0, 0, 0, 1], "claude-opus-5-5-20260101"), 4.0)
+        self.assertAlmostEqual(agents.cost([0, 1_000_000, 0, 0, 0, 1], "claude-sonnet-5-5"), 10.0)
+
+    def test_cache_prices(self):
+        # Opus 5.5 cache read is listed at $0.20; 5m write = 1.25x input, 1h write = 2x input
+        self.assertAlmostEqual(agents.cost([0, 0, 1_000_000, 1_000_000, 1_000_000, 1], "claude-opus-5-5"), 0.20 + 5.0 + 8.0)
+
+    def test_unknown_model_costs_nothing(self):
+        self.assertEqual(agents.cost([1_000_000, 1_000_000, 0, 0, 0, 1], "some-future-model"), 0.0)
+
+    def test_current_models_have_their_own_price(self):
+        for model, inp, out, read in (("claude-opus-5-6", 4, 20, 0.20), ("claude-sonnet-5-6", 2, 10, 0.10),
+                                      ("claude-sonnet-5-5", 2, 10, 0.10), ("claude-fable-5-2", 8, 40, 0.20),
+                                      ("claude-opus-5", 5, 25, 0.50), ("claude-opus-5-6[1m]", 4, 20, 0.20)):
+            p = agents.price_for(model)
+            self.assertEqual((p["input"], p["output"], round(p["cache_read"], 3), p["estimated"]), (inp, out, read, False), model)
+
+    def test_a_newer_model_gets_its_family_price_marked_as_estimated(self):
+        p = agents.price_for("claude-opus-9-1")
+        self.assertTrue(p["estimated"])
+        self.assertEqual(p["input"], agents.price_for("claude-opus-5-6")["input"])     # the newest Opus, not a prefix
+
+
+class Index(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        saved = (agents.CONFIG_DIRS, agents.CODEX_DIR, agents.CACHE_FILE)
+        self.addCleanup(lambda: (setattr(agents, "CONFIG_DIRS", saved[0]), setattr(agents, "CODEX_DIR", saved[1]),
+                                 setattr(agents, "CACHE_FILE", saved[2])))
+        self.cfg = os.path.join(self.tmp.name, ".claude")
+        agents.CONFIG_DIRS, agents.CODEX_DIR = [self.cfg], os.path.join(self.tmp.name, "codex")
+        agents.CACHE_FILE = os.path.join(self.tmp.name, "cache.json")
+
+    def test_workflow_subagents_count_for_their_session(self):
+        ts = "2026-12-28T10:00:00Z"
+        base = os.path.join(self.cfg, "projects", "p", "SID")
+        write_jsonl(base + ".jsonl", [assistant("a", "claude-opus-5-6", ts, output_tokens=1)])
+        write_jsonl(base + "/subagents/agent-1.jsonl", [assistant("b", "claude-opus-5-6", ts, output_tokens=2)])
+        write_jsonl(base + "/subagents/workflows/wf_1/agent-2.jsonl", [assistant("c", "claude-opus-5-6", ts, output_tokens=4)])
+        write_jsonl(base + "/subagents/workflows/wf_1/journal.jsonl", [assistant("d", "claude-opus-5-6", ts, output_tokens=8)])
+        index = agents.load_index()
+        self.assertEqual({e["session"] for e in index.values()}, {"SID"})
+        self.assertEqual(agents.session_usage(index, "SID")["tokens"], 7)
+
+    def test_cache_is_written_only_when_something_changed(self):
+        p = write_jsonl(os.path.join(self.cfg, "projects", "p", "S.jsonl"), [assistant("a", "claude-opus-5-6", "2026-12-28T10:00:00Z", output_tokens=1)])
+        agents.load_index()
+        os.utime(agents.CACHE_FILE, (1, 1))
+        agents.load_index()
+        self.assertEqual(os.path.getmtime(agents.CACHE_FILE), 1)
+        os.remove(p)
+        self.assertEqual(agents.load_index(), {})
+        self.assertNotEqual(os.path.getmtime(agents.CACHE_FILE), 1)
+
+    def entry(self, when, tokens=1000):
+        return {"x": {"tool": "claude", "account": "a", "cwd": "/tmp/p", "session": "s", "last_ts": when,
+                      "buckets": {"%d|claude-opus-5-6" % (when // 3600): [tokens, 0, 0, 0, 0, 1]}}}
+
+    def test_days_are_whole_and_empty_ones_are_there(self):
+        today = dt.date.today()
+        first = dt.datetime.combine(today - dt.timedelta(days=6), dt.time()).timestamp()
+        data = agents.usage_data(7, self.entry(first))
+        self.assertEqual(list(data["by_day"]), [str(today - dt.timedelta(days=n)) for n in range(6, -1, -1)])
+        self.assertEqual([d["tokens"] for d in data["by_day"].values()], [1000, 0, 0, 0, 0, 0, 0])
+        self.assertEqual(sum(d["tokens"] for d in agents.usage_data(7, self.entry(first - 3600))["by_day"].values()), 0)
+
+    def test_first_hour_of_a_window_counts_in_proportion(self):
+        now = 1_000_000 * 3600 + 900          # a quarter past: 3/4 of the first hour is inside
+        saved, agents.time.time = agents.time.time, lambda: now
+        try:
+            self.assertEqual(agents.window(self.entry(now - 5 * 3600), 5)["tokens"], 750)
+        finally:
+            agents.time.time = saved
+
+
+class SessionState(unittest.TestCase):
+    def reg(self, **kw):
+        return agents.registry_state(dict({"status": "idle", "startedAt": 1000_000, "statusUpdatedAt": 2000_000}, **kw), 1000)
+
+    def test_what_claude_code_says_wins_over_the_guess(self):
+        waiting = self.reg(status="waiting", waitingFor="input needed")
+        self.assertEqual(waiting["for"], "input needed")
+        self.assertEqual(agents.session_status(waiting, 9 * 3600, 0, False), ("esperando", True))
+        self.assertEqual(agents.session_status(self.reg(status="busy"), 9 * 3600, 0, False), ("trabajando", False))
+        self.assertEqual(agents.session_status(self.reg(), 10, 50, False), ("esperando", False))
+        self.assertTrue(agents.session_status(self.reg(), 4 * 3600, 0, False)[0].startswith("inactiva"))
+        self.assertEqual(agents.session_status(waiting, 0, 0, True), ("en pausa", False))
+
+    def test_remote_control_is_not_an_idle_session(self):
+        self.assertTrue(agents.is_remote_control("claude remote-control --permission-mode bypassPermissions"))
+        for a in ("claude", "claude --resume x", "claude fix remote-control", "claude -p remote-control"):
+            self.assertFalse(agents.is_remote_control(a), a)
+        now = time.time()
+        procs = {1: {"name": "zsh", "ppid": 0, "session": None, "path": "zsh"},
+                 2: {"name": "claude", "ppid": 1, "cpu": 0, "stopped": False, "mem": 1, "remote": True, "session": None, "path": "claude", "start": ""}}
+        live = [{"pid": 2, "sessionId": "s", "aliases": {"s"}, "account": "personal", "startedAt": now - 90000, "cwd": "/x/web"}]
+        with unittest.mock.patch.object(agents, "live_sessions", return_value=live):
+            s = agents.live_data(procs, {})["sessions"][0]
+        self.assertEqual((s["status"], s["kind"], s["needs_input"]), ("control remoto", "remote-control", False))
+
+    def test_unknown_or_foreign_state_falls_back_to_the_guess(self):
+        for s in ({"status": "dreaming"}, {"startedAt": 999_000_000}, {"startedAt": None}):     # new word, reused pid, no date
+            self.assertIsNone(self.reg(**s))
+        self.assertEqual(agents.session_status(None, 10, 0, False), ("trabajando", False))
+        self.assertEqual(agents.session_status(None, 100, 0, False), ("esperando", False))
+
+
+class Limits(unittest.TestCase):
+    def setUp(self):
+        os.makedirs(agents.STATE, exist_ok=True)
+        if os.path.exists(agents.LIMITS_HISTORY):
+            os.remove(agents.LIMITS_HISTORY)
+
+    def test_window_already_reset_shows_zero(self):
+        data = {"accounts": {"a": {"windows": {"five_hour": {"used_pct": 80, "resets_at": time.time() - 60}}}}}
+        w = agents.annotate_limits(data)["accounts"]["a"]["windows"]["five_hour"]
+        self.assertEqual(w["used_pct"], 0)
+        self.assertTrue(w["reset"])
+
+    def test_forecast_from_pace(self):
+        now = time.time()
+        resets = now + 4 * 3600
+        with open(agents.LIMITS_HISTORY, "w") as h:
+            for ts, pct in ((now - 7200, 40), (now - 3600, 50), (now, 60)):   # +10 %/h
+                h.write(json.dumps({"ts": ts, "acct": "a", "win": "five_hour", "pct": pct, "resets": resets}) + "\n")
+        data = {"accounts": {"a": {"windows": {"five_hour": {"used_pct": 60, "resets_at": resets}}}}}
+        w = agents.annotate_limits(data)["accounts"]["a"]["windows"]["five_hour"]
+        self.assertAlmostEqual(w["pace"], 10.0, delta=0.2)
+        self.assertIsNone(w["eta"])            # 40 % left at 10 %/h = 4 h → not before the reset
+        data["accounts"]["a"]["windows"]["five_hour"]["used_pct"] = 80
+        w = agents.annotate_limits(data)["accounts"]["a"]["windows"]["five_hour"]
+        self.assertAlmostEqual(w["eta"], now + 2 * 3600, delta=120)
+
+
+    def test_one_alert_per_window_and_level(self):
+        win = lambda pct: {"five_hour": {"used_pct": pct, "resets_at": time.time() + 3600}}
+        acct = lambda pct, mail="a@x": {"provider": "claude", "loggedIn": True, "email": mail, "orgName": "o", "windows": win(pct)}
+        keys = lambda accounts: [r[0] for r in agents.limit_alerts(agents.annotate_limits({"accounts": accounts}), 90)]
+        self.assertEqual(keys({"personal": acct(89)}), [])
+        at90, at95, at100 = (keys({"personal": acct(p)}) for p in (90, 95, 100))
+        self.assertEqual(at90, at95)
+        self.assertNotEqual(at90, at100)
+        # the same login in two folders is one alert that names both
+        rows = agents.limit_alerts(agents.annotate_limits({"accounts": {"work": acct(95), "personal": acct(95), "other": acct(95, "b@x")}}), 90)
+        self.assertEqual([r[2] for r in rows], ["Cuenta other: 95% del límite de 5 horas", "Cuentas personal y work: 95% del límite de 5 horas"])
+
+    def test_history_is_read_from_its_end(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "h")
+            with open(p, "w") as f:
+                f.writelines("line %d\n" % n for n in range(1000))
+            lines = agents.tail_lines(p, 100)
+        self.assertEqual(lines[-1], "line 999")
+        self.assertTrue(all(l.startswith("line ") for l in lines) and len(lines) < 12)
+
+
+class Helpers(unittest.TestCase):
+    def test_account_names(self):
+        self.assertEqual(agents.account_of(os.path.expanduser("~/.claude")), "personal")
+        self.assertEqual(agents.account_of(os.path.expanduser("~/.claude-work")), "work")
+
+    def test_etime(self):
+        self.assertEqual(agents.etime_secs("05:07"), 307)
+        self.assertEqual(agents.etime_secs("1-02:03:04"), 93784)
+
+    def test_process_labels(self):
+        self.assertEqual(agents.process_label("node", "node /x/node_modules/next/dist/bin/next dev"), "node · next dev")
+        self.assertEqual(agents.process_label("postgres", "postgres -D /data"), "postgres")
+
+
+if __name__ == "__main__":
+    unittest.main()

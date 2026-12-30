@@ -1,0 +1,28 @@
+#!/bin/bash
+# Runs the test suite in an empty, throw-away HOME: tests never read or write real data.
+set -e
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+echo "shell syntax…"
+for f in "$ROOT"/bin/*.sh "$ROOT"/bin/mac-care "$ROOT"/install.sh "$ROOT"/app/build.sh "$ROOT"/tests/app/run.sh; do bash -n "$f"; done
+echo "python…"
+# Independent parts at the same time, each in its own HOME. The watchman's tests wait for its real
+# loop (~4 s each), so each of them is a part.
+part() { # name, unittest target
+  mkdir -p "$TMP/$1"
+  ( cd "$ROOT/tests" && HOME="$TMP/$1" /usr/bin/python3 -I -c 'import sys, unittest; sys.path[:0] = [sys.argv.pop(1), sys.argv.pop(1)]; unittest.main(module=None)' \
+      "$ROOT/tests" "$ROOT/bin" "$2" ) > "$TMP/$1.log" 2>&1 || echo "$1" >> "$TMP/failed"
+}
+cd "$ROOT/tests"
+for f in test_*.py; do
+  m="${f%.py}"
+  if [ "$m" = test_monitor ]; then
+    for t in $(sed -n 's/^    def \(test_[a-z0-9_]*\).*/\1/p' "$f"); do part "$t" "$m.Loop.$t" & done
+  else part "$m" "$m" & fi
+done
+wait
+cat "$TMP"/*.log | awk '/^Ran /{n+=$2} END{print n+0 " pruebas"}'
+[ ! -f "$TMP/failed" ] && { echo OK; exit 0; }
+while IFS= read -r n; do echo "=== $n"; cat "$TMP/$n.log"; done < "$TMP/failed"
+exit 1
