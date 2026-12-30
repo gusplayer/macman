@@ -453,29 +453,24 @@ struct ChatView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            signedOutBanner
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if chat.previous != nil {
-                            Button { chat.restorePrevious() } label: { Label("Volver a la conversación anterior", systemImage: "arrow.uturn.backward") }.buttonStyle(.link)
-                        }
-                        if chat.messages.isEmpty { emptyState }
-                        ForEach(chat.messages) { m in bubble(m).id(m.id) }
-                        if chat.running {
-                            HStack { ProgressView().controlSize(.small); Text("Pensando…").foregroundStyle(.secondary) }.id("typing")
-                        }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if chat.previous != nil {
+                        Button { chat.restorePrevious() } label: { Label("Volver a la conversación anterior", systemImage: "arrow.uturn.backward") }.buttonStyle(.link)
                     }
-                    .padding(14)
+                    if chat.messages.isEmpty { emptyState }
+                    ForEach(chat.messages) { m in bubble(m).id(m.id) }
+                    if chat.running {
+                        HStack { ProgressView().controlSize(.small); Text("Pensando…").foregroundStyle(.secondary) }.id("typing")
+                    }
                 }
-                .onChange(of: chat.messages.count) { _, _ in proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
-                .onChange(of: chat.messages.last?.text) { _, _ in proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
+                .padding(14)
             }
-            Divider()
-            inputBar
+            .floatingBar(.top) { VStack(spacing: 0) { header; signedOutBanner } }
+            .floatingBar(.bottom) { inputBar }
+            .onChange(of: chat.messages.count) { _, _ in proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
+            .onChange(of: chat.messages.last?.text) { _, _ in proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
         }
         .onAppear {
             if !ready(chat.account) || limits[chat.account] == nil, let b = bestAccount { choose(b) }
@@ -545,7 +540,7 @@ struct ChatView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.orange.opacity(0.10), in: .rect(cornerRadius: 10))
+            .surface(DS.Radius.row, tint: .orange)
             .padding(12)
         }
     }
@@ -559,7 +554,7 @@ struct ChatView: View {
             ForEach(section.suggestions, id: \.self) { s in
                 Button { if ready(chat.account) { chat.send(s, context: section.title) } } label: {
                     Text(s).frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m)
-                        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.row))
+                        .surface(DS.Radius.row)
                 }
                 .buttonStyle(.plain)
             }
@@ -571,7 +566,7 @@ struct ChatView: View {
         case .user:
             HStack {
                 Spacer(minLength: 40)
-                Text(m.text).padding(10).background(Color.accentColor.opacity(0.16), in: .rect(cornerRadius: 12)).textSelection(.enabled)
+                Text(m.text).padding(.horizontal, DS.Space.m).padding(.vertical, 10).background(Color.accentColor.opacity(0.16), in: .rect(cornerRadius: DS.Radius.card)).textSelection(.enabled)
             }
         case .assistant:
             if !m.text.isEmpty || !m.tools.isEmpty {
@@ -614,23 +609,25 @@ struct ChatView: View {
                     Button { useContext = false } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
                 }
                 .font(.caption).foregroundStyle(.secondary)
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(.background.secondary, in: .capsule)
             }
             HStack(spacing: 8) {
                 TextField("Escribe tu pregunta…", text: $input, axis: .vertical)
                     .textFieldStyle(.plain).lineLimit(1...5)
-                    .padding(9).background(.background.secondary, in: .rect(cornerRadius: 10))
                     .onSubmit(send)
                 if chat.running {
                     Button("Detener") { chat.stop() }
                 } else {
-                    Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.title2) }
-                        .buttonStyle(.plain).disabled(input.trimmingCharacters(in: .whitespaces).isEmpty || !ready(chat.account))
+                    let can = !input.trimmingCharacters(in: .whitespaces).isEmpty && ready(chat.account)
+                    Button(action: send) {
+                        Image(systemName: "arrow.up.circle.fill").font(.title).foregroundStyle(can ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                    }
+                    .buttonStyle(.plain).disabled(!can)
                 }
             }
         }
-        .padding(12)
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+        .floatingGlass(in: .rect(cornerRadius: DS.Radius.banner))
+        .padding(DS.Space.m)
         .onChange(of: router.section) { _, _ in useContext = true }
     }
 

@@ -50,8 +50,9 @@ struct Pomodoro: Equatable {
     }
 
     var title: String { phase == .focus ? L("Pomodoro \(round)") : (phase == .rest ? L("Descanso") : L("Descanso largo")) }
-    var icon: String { paused ? "pause.fill" : (phase == .focus ? "timer" : "cup.and.saucer.fill") }
-    var color: Color { phase == .focus ? Color(red: 1, green: 0.5, blue: 0.42) : .mint }
+    var icon: String { ready ? "play.fill" : paused ? "pause.fill" : (phase == .focus ? "timer" : "cup.and.saucer.fill") }
+    var color: Color { phase == .focus ? Self.work : .mint }
+    static let work = Color(red: 1, green: 0.5, blue: 0.42)
     /// Whole minutes, rounded up: it says 25 when it starts and 1 during the last one.
     func minutes(_ now: Date = Date()) -> Int { Int((remaining(now) / 60).rounded(.up)) }
     func clock(_ now: Date = Date()) -> String { let s = Int(remaining(now).rounded(.up)); return String(format: "%d:%02d", s / 60, s % 60) }
@@ -109,7 +110,8 @@ struct PomodoroCell: View {
                 ZStack {
                     Circle().stroke(.white.opacity(0.2), lineWidth: 2)
                     Circle().trim(from: 0, to: p.remaining() / p.length).stroke(p.color, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
-                    if p.paused { Image(systemName: "pause.fill").font(.system(size: 6)) }
+                    // the shape tells work from rest, not only the color
+                    if p.paused || p.phase != .focus { Image(systemName: p.icon).font(.system(size: 6)).foregroundStyle(p.color) }
                 }
                 .frame(width: 14, height: 14)
                 Text(verbatim: "\(min) min").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.paused ? .white.opacity(0.6) : p.color).lineLimit(1).minimumScaleFactor(0.7)
@@ -132,6 +134,31 @@ struct PomodoroTool: View {
     }
 }
 
+/// One way to split the time: the minutes of work are what tells them apart.
+struct PlanTile: View {
+    let plan: Pomodoro.Plan
+    let run: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: run) {
+            VStack(spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(verbatim: "\(plan.focus)").font(.system(size: 28, weight: .semibold, design: .rounded)).foregroundStyle(Pomodoro.work)
+                    Text(verbatim: "min").font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+                }
+                Text(L("y \(plan.rest) de descanso")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white.opacity(hover ? 0.18 : 0.08), in: .rect(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hover = $0 }
+        .help(L("Empezar: \(plan.focus) min de trabajo y \(plan.rest) de descanso"))
+        .accessibilityLabel(L("Empezar: \(plan.focus) min de trabajo y \(plan.rest) de descanso"))
+    }
+}
+
 struct PomodoroPage: View {
     let model: IslandModel
     let controller: IslandController
@@ -141,7 +168,7 @@ struct PomodoroPage: View {
         if let p = model.pomodoro { running(p) } else {
             HStack(spacing: 8) {
                 ForEach(Pomodoro.plans, id: \.focus) { plan in
-                    IslandTile(icon: "timer", title: L("\(plan.focus) min y \(plan.rest) de descanso"), help: L("Empezar: \(plan.focus) min de trabajo y \(plan.rest) de descanso")) { controller.startPomodoro(plan) }
+                    PlanTile(plan: plan) { controller.startPomodoro(plan) }
                 }
             }
             .frame(maxHeight: .infinity)
@@ -152,11 +179,19 @@ struct PomodoroPage: View {
     @ViewBuilder private func running(_ p: Pomodoro) -> some View {
         HStack(spacing: 8) {
             TimelineView(.periodic(from: .now, by: 1)) { t in
-                Text(p.clock(t.date)).font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(p.paused ? .white.opacity(0.6) : p.color)
-                    .lineLimit(1).frame(width: 120)
-                    .accessibilityLabel(L("quedan \(p.minutes(t.date)) min"))
+                VStack(spacing: 4) {
+                    Text(p.clock(t.date)).font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(p.paused ? .white.opacity(0.6) : p.color).lineLimit(1)
+                    Capsule().fill(.white.opacity(0.12)).frame(width: 104, height: 3)
+                        .overlay(alignment: .leading) { Capsule().fill(p.color.opacity(p.paused ? 0.5 : 1)).frame(width: max(3, 104 * (1 - p.remaining(t.date) / p.length)), height: 3) }
+                    Text(p.end.map { L("Fin ") + $0.formatted(date: .omitted, time: .shortened) } ?? (p.ready ? L("Cuando quieras") : L("En pausa")))
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .frame(width: 120)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L("quedan \(p.minutes(t.date)) min") + (p.paused ? ", " + L("En pausa").lowercased() : ""))
             }
-            IslandTile(icon: p.paused ? "play.fill" : "pause.fill", title: p.ready ? L("Empezar") : (p.paused ? L("Continuar") : L("Pausar")), help: p.paused ? L("Que siga la cuenta") : L("Parar la cuenta sin perderla")) {
+            IslandTile(icon: p.paused ? "play.fill" : "pause.fill", title: p.ready ? L("Empezar") : (p.paused ? L("Continuar") : L("Pausar")), help: p.paused ? L("Que siga la cuenta") : L("Parar la cuenta sin perderla"),
+                       tint: p.paused ? .black : .white, background: p.paused ? p.color : nil) {
                 controller.changePomodoro { if $0.paused { $0.resume() } else { $0.pause() } }
             }
             IslandTile(icon: "forward.end.fill", title: p.phase == .focus ? L("Descansar ya") : L("Saltar descanso"), help: p.phase == .focus ? L("Terminar este pomodoro y empezar el descanso") : L("Empezar ya el siguiente pomodoro")) {
@@ -165,8 +200,15 @@ struct PomodoroPage: View {
             IslandTile(icon: "stop.fill", title: L("Terminar"), help: L("Quitar el pomodoro")) { controller.stopPomodoro() }
         }
         .frame(maxHeight: .infinity)
-        let done = (p.round - 1) % Pomodoro.perSet + (p.phase == .focus ? 0 : 1), left = Pomodoro.perSet - done
-        note(p.phase == .longRest ? L("Completaste 4 pomodoros.") : (left == 1 ? L("Falta 1 pomodoro para el descanso largo.") : L("Faltan \(left) pomodoros para el descanso largo.")))
+        let done = (p.round - 1) % Pomodoro.perSet + (p.phase == .focus ? 0 : 1)
+        HStack(spacing: 5) {
+            ForEach(0..<Pomodoro.perSet, id: \.self) { i in
+                Circle().fill(i < done ? Pomodoro.work : .white.opacity(0.15)).frame(width: 7, height: 7)
+                    .overlay { if i == done, p.phase == .focus { Circle().stroke(Pomodoro.work, lineWidth: 1.5) } }
+            }
+            .accessibilityHidden(true)
+            note(p.phase == .longRest ? L("Completaste 4 pomodoros.") : L("\(done) de 4 para el descanso largo")).padding(.leading, 4)
+        }
     }
 
     /// Under the button that opened this page: a double click there must not press anything.

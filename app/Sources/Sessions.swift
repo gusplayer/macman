@@ -203,7 +203,7 @@ struct SessionsView: View {
                                 if s.id != rows.last?.id { Divider().padding(.leading, 56) }
                             }
                         }
-                        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
+                        .surface()
                     }
                 }
             }
@@ -224,7 +224,7 @@ struct SessionsView: View {
         .overlay(alignment: .bottom) {
             if let toast {
                 Text(toast).font(.callout).padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(.regularMaterial, in: .capsule).padding(.bottom, 8)
+                    .floatingGlass(in: .capsule).padding(.bottom, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -308,7 +308,7 @@ struct SessionsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
+        .surface()
     }
 
     private func orphanList(_ orphans: [Orphan]) -> some View {
@@ -330,7 +330,7 @@ struct SessionsView: View {
                     .padding(12)
                 }
             }
-            .background(.orange.opacity(0.07), in: .rect(cornerRadius: DS.Radius.card))
+            .surface(tint: .orange)
         }
     }
 }
@@ -606,7 +606,7 @@ struct SessionDetail: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(10).background(.yellow.opacity(0.08), in: .rect(cornerRadius: 10))
+                .padding(10).surface(DS.Radius.row, tint: .yellow)
             }
             if let kids = s.children_detail, !kids.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {

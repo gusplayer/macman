@@ -84,7 +84,7 @@ struct SecurityView: View {
             Spacer()
         }
         .padding(18)
-        .background(level.color.opacity(0.10), in: .rect(cornerRadius: DS.Radius.banner))
+        .surface(DS.Radius.banner, tint: level.color)
     }
 
     private func categoryBlock(_ cat: String, _ rows: [Finding]) -> some View {
@@ -103,7 +103,7 @@ struct SecurityView: View {
                     if f.id != rows.last?.id { Divider().padding(.leading, 40) }
                 }
             }
-            .background(.background.secondary, in: .rect(cornerRadius: 12))
+            .surface()
         }
     }
 }

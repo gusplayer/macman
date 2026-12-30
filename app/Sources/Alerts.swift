@@ -392,43 +392,43 @@ struct AlertsSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Avisos").font(.title2.weight(.semibold))
-                Spacer()
-                Toggle("Incluir menores", isOn: $showInfo).toggleStyle(.switch).controlSize(.small)
-                Button("Listo") { dismiss() }.keyboardShortcut(.defaultAction)
-            }
-            .padding(DS.Space.xl)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Space.l) {
-                        let active = center.active
-                        Text("Ahora").font(DS.Typo.section).foregroundStyle(.secondary)
-                        if active.isEmpty {
-                            Label("Todo en orden: no hay avisos abiertos.", systemImage: "checkmark.circle")
-                                .foregroundStyle(.green).font(.callout)
-                        } else {
-                            ForEach(active) { a in row(a, current: true) }
-                        }
-                        Text("Historial").font(DS.Typo.section).foregroundStyle(.secondary).padding(.top, DS.Space.s)
-                        if shown.isEmpty {
-                            Text("Todavía no hay avisos.").font(.callout).foregroundStyle(.secondary)
-                        }
-                        LazyVStack(alignment: .leading, spacing: DS.Space.xs) {
-                            ForEach(shown) { a in row(a, current: false).id(a.ts) }
-                        }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.l) {
+                    let active = center.active
+                    Text("Ahora").font(DS.Typo.section).foregroundStyle(.secondary)
+                    if active.isEmpty {
+                        Label("Todo en orden: no hay avisos abiertos.", systemImage: "checkmark.circle")
+                            .foregroundStyle(.green).font(.callout)
+                    } else {
+                        ForEach(active) { a in row(a, current: true) }
                     }
-                    .padding(DS.Space.xl)
+                    Text("Historial").font(DS.Typo.section).foregroundStyle(.secondary).padding(.top, DS.Space.s)
+                    if shown.isEmpty {
+                        Text("Todavía no hay avisos.").font(.callout).foregroundStyle(.secondary)
+                    }
+                    LazyVStack(alignment: .leading, spacing: DS.Space.xs) {
+                        ForEach(shown) { a in row(a, current: false).id(a.ts) }
+                    }
                 }
-                .onAppear {
-                    expanded = router.focusedAlert
-                    if let f = router.focusedAlert { DispatchQueue.main.async { proxy.scrollTo(f, anchor: .center) } }
-                    router.focusedAlert = nil
+                .padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.s)
+            }
+            .floatingBar(.top) {
+                HStack {
+                    Text("Avisos").font(.title2.weight(.semibold))
+                    Spacer()
+                    Toggle("Incluir menores", isOn: $showInfo).toggleStyle(.switch).controlSize(.small)
+                    Button("Listo") { dismiss() }.keyboardShortcut(.defaultAction)
                 }
+                .padding(DS.Space.xl)
+            }
+            .onAppear {
+                expanded = router.focusedAlert
+                if let f = router.focusedAlert { DispatchQueue.main.async { proxy.scrollTo(f, anchor: .center) } }
+                router.focusedAlert = nil
             }
         }
+        .buttonBorderShape(.capsule)
         .frame(minWidth: 520, idealWidth: 600, minHeight: 440, idealHeight: 620)
     }
 
@@ -604,6 +604,7 @@ struct CloseIdleSheet: View {
             }
         }
         .padding(24)
+        .buttonBorderShape(.capsule)
         .frame(minWidth: 480, idealWidth: 560)
         .onAppear { selected = Set(candidates.map(\.pid)) }
     }

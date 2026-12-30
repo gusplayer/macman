@@ -1116,7 +1116,6 @@
 "Empieza el siguiente cuando quieras" = "Start the next one when you like";
 "quedan %@ min" = "%@ min left";
 ". Pulsa para pausarlo o terminarlo" = ". Click to pause or end it";
-"%@ min y %@ de descanso" = "%@ min + %@ min break";
 "Empezar: %@ min de trabajo y %@ de descanso" = "Start: %@ min of work and a %@ min break";
 "Cada 4 pomodoros, un descanso más largo. La isla te avisa al cambiar." = "A longer break every 4 pomodoros. The island tells you at each change.";
 "Que siga la cuenta" = "Resume the countdown";
@@ -1128,8 +1127,6 @@
 "Terminar" = "End";
 "Quitar el pomodoro" = "Remove the pomodoro";
 "Completaste 4 pomodoros." = "You completed 4 pomodoros.";
-"Falta 1 pomodoro para el descanso largo." = "1 pomodoro to go until the long break.";
-"Faltan %@ pomodoros para el descanso largo." = "%@ pomodoros to go until the long break.";
 "Trabajar por ratos, con descansos" = "Work in stretches, with breaks";
 "Tu tiempo en el Mac" = "Your time at the Mac";
 "desde las %@" = "since %@";
@@ -1146,3 +1143,7 @@
 "sin datos" = "no data";
 "Medir tu tiempo en el Mac" = "Measure your time at the Mac";
 "Guarda a qué horas usaste el teclado o el ratón, nunca qué escribiste ni en qué app. No sale de tu Mac." = "It keeps when you used the keyboard or mouse, never what you typed or in which app. It does not leave your Mac.";
+"y %@ de descanso" = "+ %@ min break";
+"Fin " = "Ends ";
+"Cuando quieras" = "Whenever you like";
+"%@ de 4 para el descanso largo" = "%@ of 4 until the long break";

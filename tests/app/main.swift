@@ -749,7 +749,11 @@ func tabTests() {
     m.pomodoro = Pomodoro(Pomodoro.plans[0], now: Date().addingTimeInterval(-400))
     shot("21b-pomodoro", notch: notch, .expanded); shot("21c-pomodoro-cerrada", notch: notch, .compact); shot("21d-pomodoro-6k", notch: .zero, .compact)
     m.page = .main; shot("21e-pomodoro-abierta", notch: notch, .expanded)
-    m.pomodoro?.next(running: false); m.page = .pomodoro; shot("21f-descanso-pausa", notch: notch, .expanded); m.pomodoro = nil
+    m.pomodoro?.next(running: false); m.page = .pomodoro; shot("21f-descanso-pausa", notch: notch, .expanded)
+    m.pomodoro?.resume(); shot("21g-descanso-cerrada", notch: .zero, .compact)
+    m.pomodoro?.next(running: false); shot("21h-listo-cerrada", notch: .zero, .compact)
+    let all = m.sessions; m.sessions = []; m.prefs.widgets = []; shot("21i-listo-baja", notch: notch, .expanded)
+    m.sessions = all; m.prefs.widgets = IslandWidget.defaults; m.pomodoro = nil
     m.prefs.profile = .coding; m.page = .profiles; shot("12-perfiles", notch: notch, .expanded)
     m.page = .main
     for p in IslandProfile.allCases { m.prefs = p.preset; shot("13-perfil-\(p.rawValue)", notch: notch, .compact) }

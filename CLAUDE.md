@@ -40,6 +40,8 @@ bash -n bin/*.sh      # quick syntax check
   letting clicks through its transparent areas.
 - No endless SwiftUI animations (`repeatForever`, a repeating `symbolEffect`): they redraw the whole window on every
   frame and use a whole CPU core. Use `EndlessView` in `Loading.swift`. A test checks it.
+- Content is solid (`.surface()`) and only what floats over it is glass (`.floatingGlass(in:)`), both from `DS.swift`. Never
+  glass on glass. The island is black on purpose. A test checks it.
 - Microphone and Accessibility belong to the dictation helper, never to the main app. Child processes
   inherit permissions, and the assistant is a child process.
 - The dictation helper presses Return only in `TextInserter.deliver`, after a button that showed the

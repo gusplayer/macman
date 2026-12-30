@@ -26,7 +26,7 @@ struct MyMacView: View {
                 hero(m)
                 ActiveTimeCard()
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14)], spacing: 14) {
-                    Card(title: L("Rendimiento")) {
+                    Card(title: L("Rendimiento"), fillsRow: true) {
                         spec("Chip", m.chip ?? "?")
                         if let c = m.cores {
                             if let p = c.performance, let e = c.efficiency {
@@ -38,7 +38,7 @@ struct MyMacView: View {
                         spec(L("Temperatura"), m.thermal == "normal" ? L("Normal, sin limitar la velocidad") : L("Caliente: el Mac está bajando la velocidad"),
                              color: m.thermal == "normal" ? nil : .orange)
                     }
-                    Card(title: L("Almacenamiento")) {
+                    Card(title: L("Almacenamiento"), fillsRow: true) {
                         let used = m.disk.total_gb - m.disk.free_gb
                         spec(L("Disco"), L("\(m.disk.total_gb) GB (SSD)"))
                         spec(L("Libre"), "\(m.disk.free_gb) GB", color: m.disk.free_gb < 30 ? .orange : nil)
@@ -46,14 +46,14 @@ struct MyMacView: View {
                         Button("Ver qué ocupa el disco") { Router.shared.open(.space) }.buttonStyle(.link)
                     }
                     if let b = m.battery {
-                        Card(title: L("Batería")) {
+                        Card(title: L("Batería"), fillsRow: true) {
                             spec(L("Estado"), b.health == "Good" ? L("Buena") : (b.health ?? "?"), color: b.health == "Good" ? nil : .orange)
                             spec(L("Capacidad máxima"), b.max_capacity ?? "?", note: L("Comparada con cuando era nueva"))
                             spec(L("Ciclos de carga"), "\(b.cycles ?? 0)", note: L("Las baterías de Mac suelen estar diseñadas para unos 1.000 ciclos"))
                             spec(L("Carga"), "\(b.charge_pct ?? 0)%" + (b.charging == true ? L(" · cargando") : (b.plugged == true ? L(" · conectado") : "")))
                         }
                     }
-                    Card(title: L("Sistema")) {
+                    Card(title: L("Sistema"), fillsRow: true) {
                         spec("macOS", m.macos ?? "?")
                         spec(L("Encendido desde"), Date(timeIntervalSince1970: m.boot_time).formatted(.relative(presentation: .named)),
                              note: uptimeNote(m))
@@ -62,7 +62,7 @@ struct MyMacView: View {
                             spec(d.builtin == true ? L("Pantalla integrada") : L("Monitor \(d.name ?? "")"), d.resolution ?? "?")
                         }
                     }
-                    Card(title: L("Protecciones de macOS")) {
+                    Card(title: L("Protecciones de macOS"), fillsRow: true) {
                         check(L("Disco cifrado (FileVault)"), m.protections.filevault)
                         check(L("Solo apps verificadas (Gatekeeper)"), m.protections.gatekeeper)
                         check(L("Protección del sistema (SIP)"), m.protections.sip)
@@ -97,7 +97,7 @@ struct MyMacView: View {
             Spacer()
         }
         .padding(20)
-        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.banner))
+        .surface()
     }
 
     private func spec(_ k: String, _ v: String, note: String? = nil, color: Color? = nil) -> some View {

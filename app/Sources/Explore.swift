@@ -290,7 +290,7 @@ struct ExploreView: View {
                     if p.id != list.last?.id { Divider() }
                 }
             }
-            .background(.background.secondary, in: .rect(cornerRadius: 12))
+            .surface()
         } else {
             LoadingSkeleton(title: L("Revisando puertos"))
         }
@@ -371,7 +371,7 @@ struct ExploreView: View {
                         Stat(value: fmtDisk(mb: r.unused_images_mb), label: L("imágenes sin uso"))
                         Spacer()
                     }
-                    .padding(16).background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
+                    .padding(16).surface()
                 }
                 GroupBlock(title: L("Contenedores"), color: .blue, hint: L("Agrupados por proyecto (docker compose)"), count: d.containers?.count ?? 0, extra: "") {
                     ForEach(sortedContainers(d.containers ?? [])) { c in
@@ -445,7 +445,7 @@ struct GroupBlock<Content: View>: View {
             if open {
                 VStack(spacing: 0) { content }
                     .padding(.vertical, 4)
-                    .background(.background.secondary, in: .rect(cornerRadius: 12))
+                    .surface()
                     .transition(.opacity)
             }
         }

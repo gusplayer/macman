@@ -6,6 +6,7 @@ import SwiftUI
 struct Card<Content: View>: View {
     var title: String? = nil
     var subtitle: String? = nil
+    var fillsRow = false      // as tall as its neighbours in a grid
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -14,8 +15,8 @@ struct Card<Content: View>: View {
             content
         }
         .padding(DS.Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
+        .frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
+        .surface()
     }
 }
 
@@ -51,7 +52,7 @@ struct Meter: View {
     let level: Level
     let explain: String
     var body: some View {
-        Card {
+        Card(fillsRow: true) {
             HStack {
                 Label(title, systemImage: icon).font(DS.Typo.section).lineLimit(1)
                 Spacer()
@@ -105,7 +106,7 @@ struct StatusBanner: View {
             }
         }
         .padding(DS.Space.l + DS.Space.xs)
-        .background(status.level.color.opacity(0.10), in: .rect(cornerRadius: DS.Radius.banner))
+        .surface(DS.Radius.banner, tint: status.level.color)
     }
 }
 
@@ -368,8 +369,8 @@ struct AccountCard: View {
             }
         }
         .padding(DS.Space.l)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .surface()
         .overlay(alignment: .top) { id.color.frame(height: 3).clipShape(.rect(cornerRadius: 2)).padding(.horizontal, 14) }
     }
 }

@@ -44,7 +44,7 @@ nearly full disk plus memory pressure made one Mac reboot itself 10 times in two
 
 ## Install
 
-**Download:** get `Macman-1.1.0.dmg` from [Releases](https://github.com/gusplayer/macman/releases), open it and drag
+**Download:** get the newest `Macman-….dmg` from [Releases](https://github.com/gusplayer/macman/releases), open it and drag
 Macman to Applications.
 
 This version is not signed with an Apple Developer ID, so macOS blocks it the first time:

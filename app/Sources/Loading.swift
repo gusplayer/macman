@@ -55,7 +55,7 @@ struct LoadingSkeleton: View {
             }
             .padding(DS.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
+            .surface()
             card(rows: 7)
         }
     }
@@ -79,7 +79,7 @@ struct LoadingSkeleton: View {
         }
         .padding(DS.Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
+        .surface()
     }
 }
 
@@ -231,7 +231,7 @@ struct DiskAccessCard: View {
             }
             .padding(DS.Space.l)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.blue.opacity(0.07), in: .rect(cornerRadius: DS.Radius.card))
+            .surface(tint: .blue)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 granted = DiskAccess.granted
             }

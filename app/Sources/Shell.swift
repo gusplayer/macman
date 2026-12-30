@@ -139,7 +139,7 @@ struct ContentView: View {
                 .padding(24)
                 .frame(maxWidth: 1060, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-              } }
+              }.softTopEdge() }
             }
             .navigationTitle(section.title)
             .toolbar {
@@ -157,6 +157,7 @@ struct ContentView: View {
                     .inspectorColumnWidth(min: 300, ideal: 360, max: 520)
             }
         }
+        .buttonBorderShape(.capsule)
         .frame(minWidth: 900, minHeight: 620)
         // The chat closes by itself when the window gets too narrow for it and the content (which
         // otherwise squeezes the sidebar), and comes back when there is room again. Only on
@@ -219,11 +220,11 @@ struct ContentView: View {
                     Button { store.lastError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
                 }
                 .help(e)
-                .padding(10).background(.regularMaterial, in: .capsule).padding()
+                .padding(10).floatingGlass(in: .capsule).padding()
             } else if let n = store.notice {
                 Label(n.text, systemImage: n.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .symbolRenderingMode(.multicolor).font(.callout)
-                    .padding(.horizontal, 14).padding(.vertical, 10).background(.regularMaterial, in: .capsule).padding()
+                    .padding(.horizontal, 14).padding(.vertical, 10).floatingGlass(in: .capsule).padding()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: n) { try? await Task.sleep(for: .seconds(n.ok ? 3 : 7)); if !Task.isCancelled { withAnimation { store.notice = nil } } }
             }
@@ -409,9 +410,9 @@ struct Tile: View {
                 Text(detail).font(DS.Typo.meta).foregroundStyle(.secondary).lineLimit(2)
             }
             .padding(DS.Space.l)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).stroke(hover ? level.color.opacity(0.5) : .clear, lineWidth: 1))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .surface()
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(hover ? level.color.opacity(0.5) : .clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }

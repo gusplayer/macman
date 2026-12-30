@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (2026-12-30)
+
+- **Liquid Glass style**: solid cards with rounder corners, capsule buttons, and glass only on what floats, such as the
+  assistant's text field. On macOS 14 and 15 it uses the older translucent material.
+- **A clearer pomodoro**: a progress bar, the time it ends and how many are left until the long break. While the island is
+  closed, a cup marks a break and ▶ means that the next one waits for you.
+
 ## 1.1.0 (2026-12-30)
 
 First version you can download. It is not notarized by Apple yet: see [how to open it](README.md#install).

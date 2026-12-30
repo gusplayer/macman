@@ -99,24 +99,24 @@ struct ReportSheet: View {
     @EnvironmentObject var care: CareStore
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(care.markdown.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, raw in
+                    line(String(raw))
+                }
+            }
+            .padding(.horizontal, DS.Space.xl).padding(.vertical, DS.Space.s)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .floatingBar(.top) {
             HStack {
                 Text("Informe de Smart Care").font(.title2.weight(.semibold))
                 Spacer()
                 Button("Cerrar") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            .padding(20)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(care.markdown.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, raw in
-                        line(String(raw))
-                    }
-                }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            .padding(DS.Space.xl)
         }
+        .buttonBorderShape(.capsule)
         .frame(minWidth: 560, idealWidth: 720, minHeight: 480, idealHeight: 640)
         .task { await care.load(root: Paths.root) }   // the weekly run may have written a newer one
     }

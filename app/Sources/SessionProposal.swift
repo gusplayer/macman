@@ -86,6 +86,6 @@ struct SessionCard: View {
             }
         }
         .padding(DS.Space.m).frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.row))
+        .surface(DS.Radius.row)
     }
 }

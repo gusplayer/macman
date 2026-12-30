@@ -356,7 +356,8 @@ enum IslandMetrics {
             var h = main
             switch m.page {
             case .main: break
-            case .power, .awake, .pomodoro, .profiles: h = max(main, 30 + gap + tools + gap + tools)
+            case .pomodoro: h = max(main, 30 + gap + 72 + gap + tools)
+            case .power, .awake, .profiles: h = max(main, 30 + gap + tools + gap + tools)
             case .sessions: h = max(main, 30 + gap + CGFloat(max(1, min(m.sessions.count, allRows))) * row)
             case .scan:
                 let n = ScanStore.shared.running ? 1 : min(ScanStore.shared.result?.items.count ?? 0, scanRows)

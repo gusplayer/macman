@@ -4,6 +4,8 @@
 # It is a copy with another identifier, an empty home and no onboarding done, so it installs no
 # watchman and touches no real data. Its windows are on screen for a few seconds.
 set -e
+# One at a time, and never with tests/app/run.sh: both use the screen
+[ -n "$MACMAN_SCREEN" ] || MACMAN_SCREEN=1 exec lockf -k -t 300 "${TMPDIR:-/tmp}/macman-screen.lock" "$0" "$@"
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 APP="${1:-$ROOT/app/build/Macman.app}"
 [ -d "$APP" ] || { echo "no app at $APP: run app/build.sh --no-install"; exit 1; }

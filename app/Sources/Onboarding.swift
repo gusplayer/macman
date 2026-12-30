@@ -124,6 +124,7 @@ struct OnboardingView: View {
             }
         }
         .padding(28)
+        .buttonBorderShape(.capsule)
         .frame(width: 560)
     }
 
@@ -233,7 +234,7 @@ struct NotificationsOffCard: View {
                 Button("Activar…") { URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension").map { _ = NSWorkspace.shared.open($0) } }
             }
             .padding(DS.Space.m)
-            .background(Color.orange.opacity(0.08), in: .rect(cornerRadius: DS.Radius.row))
+            .surface(DS.Radius.row, tint: .orange)
         }
     }
 }
@@ -253,7 +254,7 @@ struct IslandInvite: View {
                 Button("Activar") { enabled = true; dismissed = true }
             }
             .padding(DS.Space.m)
-            .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.row))
+            .surface(DS.Radius.row)
         }
     }
 }

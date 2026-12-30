@@ -172,7 +172,7 @@ struct SpaceView: View {
             Spacer()
         }
         .padding(20)
-        .background(.background.secondary, in: .rect(cornerRadius: DS.Radius.banner))
+        .surface()
     }
 
     private func cleanCard(_ d: SpaceData) -> some View {
