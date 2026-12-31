@@ -1,9 +1,9 @@
 import Sparkle
 import SwiftUI
 
-// Updates without a backend: Sparkle reads a static appcast.xml (hosted with the landing page),
-// downloads the new version, checks its EdDSA signature against the public key in Info.plist and
-// replaces the app. Disabled while release.conf still has the placeholder domain.
+// Updates without a backend: Sparkle reads a static appcast.xml (hosted with the landing page), checks that
+// the feed and the new version are signed with the key in Info.plist (EdDSA) and replaces the app.
+// Only the published builds have a feed (app/build.sh): the rest never look for updates.
 
 @MainActor
 final class Updates: ObservableObject {
@@ -11,14 +11,9 @@ final class Updates: ObservableObject {
     let controller: SPUStandardUpdaterController?
     @Published var canCheck = false
 
-    var configured: Bool {
-        let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String ?? ""
-        return !feed.isEmpty && !feed.contains("REPLACE-WITH-DOMAIN")
-    }
-
     private init() {
         let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String ?? ""
-        if !feed.isEmpty && !feed.contains("REPLACE-WITH-DOMAIN") {
+        if !feed.isEmpty {
             controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
             canCheck = true
         } else {

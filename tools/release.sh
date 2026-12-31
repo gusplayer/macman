@@ -1,86 +1,90 @@
 #!/bin/bash
-# Builds a distributable DMG.
+# Builds a version to publish: the DMG and, in dist/web/, the landing and the signed update feed.
 #
 #   SIGN_ID="Developer ID Application: Nombre (TEAMID)" NOTARY_PROFILE=perfil tools/release.sh
-#   tools/release.sh --test        DMG de prueba (firma local, sin dominio): no publicar
-#   tools/release.sh --unsigned    DMG sin notarizar para una "pre-release" de GitHub: macOS la bloquea hasta
-#                                  «Abrir igualmente» y no se actualiza sola. Sin appcast ni landing
+#   tools/release.sh --unsigned    sin Developer ID, para una "pre-release" de GitHub: macOS la bloquea la primera vez
+#                                  hasta «Abrir igualmente»; desde entonces se actualiza sola
+#   tools/release.sh --test        DMG de prueba con la firma de este Mac: no publicar
 #
-# Without SIGN_ID it makes an ad-hoc signed DMG for testing: macOS will warn on first open
-# (right click → Open). With SIGN_ID + NOTARY_PROFILE it signs with the hardened runtime,
-# notarizes with Apple and staples the ticket, so it opens with no warnings on any Mac.
-# One-time setup of the profile:  xcrun notarytool store-credentials perfil --apple-id … --team-id …
+# Run it in the clone of the public repo, from the commit that will be published (its identifier and its number of
+# commits go inside). Nothing leaves this Mac: tools/publish.sh does that.
+# With SIGN_ID + NOTARY_PROFILE it signs with the hardened runtime, notarizes with Apple and staples the ticket, so it
+# opens with no warnings on any Mac. One-time setup:  xcrun notarytool store-credentials perfil --apple-id … --team-id …
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION=$(grep -oE 'VERSION = "[^"]+"' "$ROOT/bin/mcp_server.py" | cut -d'"' -f2)
 source "$ROOT/release.conf"
-WEB="$ROOT/dist/web"                       # upload this folder as-is next to the landing page
+DIST="$ROOT/dist"
+WEB="$DIST/web"
 APP="$ROOT/app/build/Macman.app"
-DMG="$ROOT/dist/MacCare-$VERSION.dmg"
+DMG="$DIST/Macman-$VERSION.dmg"
 
-UNSIGNED=0
-if [ "$1" = "--unsigned" ]; then
+MODE=signed
+case "$1" in --unsigned) MODE=unsigned;; --test) MODE=test; DMG="$DIST/Macman-$VERSION-test.dmg";; "") ;; *) echo "?? $1"; exit 1;; esac
+export MC_RELEASE=1
+case $MODE in
+  signed) { [ -n "$SIGN_ID" ] && [ -n "$NOTARY_PROFILE" ]; } || { echo "✗ falta SIGN_ID y NOTARY_PROFILE (o usa --unsigned, o --test)"; exit 1; };;
   # always ad-hoc: a development certificate would publish its owner's name inside the app
-  UNSIGNED=1; SIGN_ID=""; NOTARY_PROFILE=""; export MC_LOCAL_SIGN=-
-  DMG="$ROOT/dist/Macman-$VERSION.dmg"
-fi
+  unsigned) SIGN_ID=""; NOTARY_PROFILE=""; export MC_LOCAL_SIGN=-;;
+  test) SIGN_ID=""; NOTARY_PROFILE=""; MC_RELEASE=0;;
+esac
 
-# a public release must be signed by a Developer ID, notarized, and point at a real feed
-if [ "$1" != "--test" ] && [ $UNSIGNED = 0 ]; then
-  case "$FEED_URL" in *REPLACE-WITH-DOMAIN*) echo "✗ release.conf no tiene dominio (usa --test para un DMG de prueba)"; exit 1;; esac
-  { [ -n "$SIGN_ID" ] && [ -n "$NOTARY_PROFILE" ]; } || { echo "✗ falta SIGN_ID y NOTARY_PROFILE (usa --test para un DMG de prueba)"; exit 1; }
-fi
+# the notes of this version: its section of the changelog
+notes() {
+  /usr/bin/python3 -I - "$ROOT/CHANGELOG.md" "$VERSION" <<'PY'
+import re, sys
+text, version = open(sys.argv[1], encoding="utf-8").read(), sys.argv[2]
+found = re.search(r"^## %s\b[^\n]*\n(.*?)(?=^## |\Z)" % re.escape(version), text, re.S | re.M)
+if not found:
+    sys.exit("✗ CHANGELOG.md has no section «## %s»" % version)
+if re.search(r"\]\((?!https?://)", found.group(1)):
+    sys.exit("✗ the notes of %s have a link that only works inside the repo" % version)
+print(found.group(1).strip())
+PY
+}
+[ $MODE = test ] || { [ -z "$(git -C "$ROOT" status --porcelain)" ] || { echo "✗ hay cambios sin commit: la versión sale de un commit"; exit 1; }; notes >/dev/null; }
+
 "$ROOT/tests/run.sh" >/dev/null && echo "✓ tests"
 SIGN_ID="$SIGN_ID" "$ROOT/app/build.sh" --no-install
 codesign --verify --deep --strict "$APP" && echo "✓ firma de la app"
 # nothing inside may say who built it (compiled files like to keep the folder they came from)
 if LC_ALL=C grep -rqaF "$HOME" "$APP"; then echo "✗ la app lleva dentro la ruta $HOME:"; LC_ALL=C grep -rlaF "$HOME" "$APP" | head; exit 1; fi
+if [ $MODE = unsigned ]; then codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc' || { echo "✗ la firma no es ad-hoc: no lo publiques"; exit 1; }; fi
 
 STAGE="$(mktemp -d)"
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-mkdir -p "$ROOT/dist"
+trap '/bin/rm -rf "$STAGE"' EXIT
+mkdir "$STAGE/dmg" "$STAGE/feed"
+cp -R "$APP" "$STAGE/dmg/"
+ln -s /Applications "$STAGE/dmg/Applications"
+mkdir -p "$DIST"
 rm -f "$DMG"
-hdiutil create -volname "Macman $VERSION" -srcfolder "$STAGE" -ov -format ULMO "$DMG" >/dev/null   # lzma: ~25% smaller than UDZO
-rm -rf "$STAGE"
-[ -n "$SIGN_ID" ] && codesign --force --timestamp -s "$SIGN_ID" "$DMG"
+hdiutil create -volname "Macman $VERSION" -srcfolder "$STAGE/dmg" -ov -format ULMO "$DMG" >/dev/null   # lzma: ~25% smaller than UDZO
 
-if [ -n "$SIGN_ID" ] && [ -n "$NOTARY_PROFILE" ]; then
+if [ $MODE = signed ]; then
+  codesign --force --timestamp -s "$SIGN_ID" "$DMG"
   xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
   xcrun stapler staple "$DMG"
   spctl -a -t open --context context:primary-signature -v "$DMG" && echo "✓ notarizado"
 else
-  echo "⚠ sin Developer ID / notarización: DMG solo para pruebas (macOS avisará al abrir)"
+  echo "⚠ sin Developer ID: macOS avisará al abrirla la primera vez"
 fi
-if [ $UNSIGNED = 1 ]; then
-  codesign -dv "$APP" 2>&1 | grep -q '^Signature=adhoc' || { echo "✗ la firma no es ad-hoc: no lo publiques"; exit 1; }
-  (cd "$ROOT/dist" && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
-  du -h "$DMG"
-  exit 0
-fi
+(cd "$DIST" && shasum -a 256 "$(basename "$DMG")" | tee "$(basename "$DMG").sha256")
+du -h "$DMG"
+[ $MODE = test ] && exit 0
 
-# Static update feed: Sparkle's generate_appcast signs each DMG with the EdDSA key from the
-# Keychain and writes appcast.xml. Release notes come from the top section of CHANGELOG.md.
-mkdir -p "$WEB/download"
-cp "$DMG" "$WEB/download/"
-
-NOTES="$WEB/download/MacCare-$VERSION.html"
-python3 - "$ROOT/CHANGELOG.md" "$NOTES" <<'PY'
-import html, re, sys
-text = open(sys.argv[1]).read()
-first = re.split(r"\n## ", text.split("\n## ", 1)[1])[0]
-title, _, body = first.partition("\n")
-items = [html.escape(l[2:].strip()) for l in body.splitlines() if l.startswith("- ")]
-open(sys.argv[2], "w").write("<h2>%s</h2><ul>%s</ul>" % (html.escape(title), "".join("<li>%s</li>" % i for i in items)))
-PY
-# private key: the backup file if present (works without a Keychain prompt), else the Keychain
+# The feed, with only this version: Sparkle's generate_appcast signs the DMG, its notes and the feed itself.
+# Private key: the backup file if present (works without a Keychain prompt), else the Keychain.
+cp "$DMG" "$STAGE/feed/"
+notes > "$STAGE/feed/Macman-$VERSION.md"
 KEYARGS=(--account "$SPARKLE_ACCOUNT")
 [ -f "${ED_KEY_FILE:=$HOME/.mac-care-release/sparkle-private-key.txt}" ] && KEYARGS=(--ed-key-file "$ED_KEY_FILE")
-"$ROOT/vendor/sparkle/bin/generate_appcast" "${KEYARGS[@]}" \
-  --download-url-prefix "$DOWNLOAD_BASE/" -o "$WEB/appcast.xml" "$WEB/download"
-cp "$DMG" "$WEB/MacCare-latest.dmg"   # the landing's Download button (outside the feed folder)
-sed "s/__VERSION__/$VERSION/g" "$ROOT/site/index.html" > "$WEB/index.html"   # the landing itself
-grep -q "sparkle:edSignature" "$WEB/appcast.xml" && echo "✓ appcast.xml firmado ($WEB)"
-case "$FEED_URL" in *REPLACE-WITH-DOMAIN*) echo "⚠ release.conf aún no tiene el dominio: las apps no buscarán actualizaciones hasta que lo tenga";; esac
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
-du -h "$DMG"
+rm -rf "$WEB"; mkdir -p "$WEB"
+"$ROOT/vendor/sparkle/bin/generate_appcast" "${KEYARGS[@]}" --embed-release-notes --maximum-deltas 0 \
+  --download-url-prefix "$DOWNLOAD_BASE/v$VERSION/" --link "${FEED_URL%/*}/" -o "$WEB/appcast.xml" "$STAGE/feed"
+cp -R "$ROOT/site/" "$WEB/"
+sed -i '' -e "s/__VERSION__/$VERSION/g" -e "s#__DOWNLOAD__#$DOWNLOAD_BASE/v$VERSION/Macman-$VERSION.dmg#g" "$WEB/index.html"
+if [ $MODE = signed ]; then sed -i '' '/<!-- unsigned -->/,/<!-- \/unsigned -->/d' "$WEB/index.html"; fi
+touch "$WEB/.nojekyll"
+echo $MODE > "$DIST/mode"
+grep -q "sparkle:edSignature" "$WEB/appcast.xml" && grep -q "sparkle-signatures" "$WEB/appcast.xml" || { echo "✗ el appcast no quedó firmado"; exit 1; }
+echo "✓ lista: $DMG y $WEB. Para publicarla: tools/publish.sh"

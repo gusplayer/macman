@@ -28,6 +28,11 @@ final class LiveStats {
     /// After every sample (the island may have to appear).
     @ObservationIgnored var onSample: () -> Void = {}
 
+#if SHOTS
+    /// Made-up readings, for the pictures of the README.
+    func demo() { (memUsedGB, cpuPct, diskFreeGiB, diskTotalGiB) = (memTotalGB * 0.58, 21, 212, 460) }
+#endif
+
     var memLevel: Level { memPressure >= 4 ? .danger : (memPressure >= 2 ? .busy : .ok) }
     var diskLevel: Level {
         if diskTotalGiB == 0 { return .ok }

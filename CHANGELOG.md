@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (2026-12-31)
 
+- **It updates itself**: from this version on, the downloaded app looks for a new one once a day and checks its signature
+  before installing it. You can turn it off in Settings → General. A copy that you build yourself never looks for updates.
 - **Notices that say something**: what the session asks, which command wants permission, and what it did when it finished. If
   an error or a usage limit stopped it, the notice is orange and says which, and when it resumes.
 - **Notices you do not miss**: a question comes back after 5 minutes and a permission after one, and when you return to the

@@ -12,6 +12,8 @@ BUNDLE="$BUILD/Macman.app"
 VERSION=$(grep -oE 'VERSION = "[^"]+"' "$ROOT/bin/mcp_server.py" | cut -d'"' -f2)
 BUILD_NUMBER=$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)   # Sparkle compares this
 source "$ROOT/release.conf"
+# only a published build updates itself: one made here would be replaced by another signature, and lose its permissions
+[ "$MC_RELEASE" = 1 ] || FEED_URL=""
 [ -d "$ROOT/vendor/sparkle/Sparkle.framework" ] || "$ROOT/tools/fetch-sparkle.sh" >/dev/null
 
 DEV=0; INSTALL=1
@@ -162,6 +164,8 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
 	<key>SUEnableAutomaticChecks</key><true/>
 	<key>SUScheduledCheckInterval</key><integer>86400</integer>
 	<key>SUAllowsAutomaticUpdates</key><true/>
+	<key>SURequireSignedFeed</key><true/>
+	<key>SUVerifyUpdateBeforeExtraction</key><true/>
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 	<key>NSHighResolutionCapable</key><true/>

@@ -4,11 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Macman — open-source Mac care for AI-heavy developers</title>
+<link rel="canonical" href="https://gusplayer.github.io/macman/">
+<meta property="og:title" content="Macman: your Mac and your AI agents, under control">
+<meta property="og:image" content="https://gusplayer.github.io/macman/open.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Free, open-source CleanMyMac alternative for developers who run AI coding agents. See what every Claude Code and Codex session costs your Mac and your plan, free space safely, and get warned before your Mac freezes.">
 <style>
 :root{--bg:#f7f7f9;--fg:#15161a;--muted:#5d6170;--card:#fff;--line:#e4e5ea;--accent:#4f46e5;--accent2:#0ea5a4;--warn:#e8730c}
 @media (prefers-color-scheme:dark){:root{--bg:#0e0f13;--fg:#eceef3;--muted:#9aa0ae;--card:#16181e;--line:#262934;--accent:#8b85ff;--accent2:#2dd4bf;--warn:#fb923c}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+a{color:var(--accent)}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif}
 .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
 nav{display:flex;justify-content:space-between;align-items:center;padding:22px 0}
@@ -38,45 +43,44 @@ h2{font-size:30px;letter-spacing:-.01em;margin:70px 0 8px}
 .card h3{margin:0 0 6px;font-size:17px}
 .card p{margin:0;color:var(--muted);font-size:15px}
 .card .tag{font-size:12px;font-weight:600;color:var(--accent2);text-transform:uppercase;letter-spacing:.06em}
-.mock{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:30px;overflow:hidden}
-.row{display:grid;grid-template-columns:18px 1fr 120px 70px 70px;gap:12px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--line);font-size:14px}
-.row:last-child{border-bottom:0}
-.dot{width:9px;height:9px;border-radius:50%}
-.w{background:#22c55e}.q{background:#3b82f6}.s{background:#9ca3af}
-.spark{height:22px;border-radius:4px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent2) 35%,transparent) 30%,transparent 45%,color-mix(in srgb,var(--accent2) 55%,transparent) 70%,transparent)}
 .muted{color:var(--muted)}
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.shot{display:block;width:100%;height:auto;border-radius:18px;border:1px solid var(--line)}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start}
+figure{margin:0}figcaption{color:var(--muted);font-size:14px;padding:8px 4px 0}
+.cols{display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
 pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;overflow:auto;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
 footer{margin:80px 0 40px;color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:24px}
-@media (max-width:600px){.row{grid-template-columns:14px 1fr 64px 56px}.row .spark{display:none}nav a{margin-left:12px}}
+@media (max-width:600px){nav a{margin-left:12px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav>
     <div class="logo"><i></i>Macman</div>
-    <div><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#install">Install</a></div>
+    <div><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#install">Install</a><a href="https://github.com/gusplayer/macman">GitHub</a></div>
   </nav>
 
   <header class="hero">
     <span class="badge">Free & open source · macOS 14+</span>
     <h1>Your Mac, your AI agents, <em>under control</em>.</h1>
     <p class="lead">A CleanMyMac alternative built for developers who run many Claude Code and Codex sessions. See what each one costs your Mac and your plan, free space without fear, and get warned <b>before</b> your Mac freezes.</p>
-    <div class="cta"><a class="btn primary" href="MacCare-latest.dmg" download>Download for Mac</a><a class="btn" href="#features">See what it does</a></div>
+    <div class="cta"><a class="btn primary" href="__DOWNLOAD__">Download for Mac</a><a class="btn" href="#features">See what it does</a></div>
     <div class="stat-row">
       <div class="stat"><b>&lt;1 %</b><span>of one core while it watches</span></div>
-      <div class="stat"><b>20 MB</b><span>download, Python engine included</span></div>
+      <div class="stat"><b>23 MB</b><span>download, Python engine included</span></div>
       <div class="stat"><b>0</b><span>servers, accounts or telemetry</span></div>
       <div class="stat"><b>7 days</b><span>to restore anything it moved</span></div>
     </div>
   </header>
 
-  <section class="mock" aria-label="AI sessions preview">
-    <div class="row"><span class="dot w"></span><span><b>shop-app</b> <span class="muted">· Work · opus · working</span></span><span class="spark"></span><span>1.0 GB</span><span>$149*</span></div>
-    <div class="row"><span class="dot q"></span><span><b>admin-api</b> <span class="muted">· Personal · waiting for you</span></span><span class="spark"></span><span>415 MB</span><span>$17*</span></div>
-    <div class="row"><span class="dot s"></span><span><b>support-bot</b> <span class="muted">· Studio · asleep 19 h</span></span><span class="spark" style="opacity:.3"></span><span>252 MB</span><span>$2*</span></div>
-    <p class="muted" style="font-size:12px;margin:10px 6px 0">* API-equivalent cost. With a subscription it is not your bill — it tells you where your plan goes.</p>
-  </section>
+  <img class="shot" style="margin-top:30px" src="open.png" width="1312" height="696" alt="The island open under the notch: memory, processor, disk and plan usage, four Claude Code sessions and what each one is doing">
+
+  <h2>Everything your agents need from you, in the notch</h2>
+  <p class="sub">What each session asks, what it did when it finished, and how much of your plan is left. Answer questions and permissions with a click, without looking for the right terminal tab. Off until you turn it on.</p>
+  <div class="shots">
+    <figure><img class="shot" src="question.png" width="1312" height="620" loading="lazy" alt="A question from Claude Code in the island, with three options and a Send button"><figcaption>A question, with its options.</figcaption></figure>
+    <figure><img class="shot" src="permission.png" width="1312" height="442" loading="lazy" alt="A permission request in the island: the whole command, with Go, Deny and Allow once"><figcaption>A permission: you always see the whole command, and you allow it once.</figcaption></figure>
+  </div>
 
   <h2 id="features">The CleanMyMac basics — plus what it can’t see</h2>
   <p class="sub">Agents, worktrees, test databases, Docker leftovers, dev servers left running. Explained in plain language, with one button to fix each thing.</p>
@@ -94,32 +98,36 @@ footer{margin:80px 0 40px;color:var(--muted);font-size:14px;border-top:1px solid
 
   <h2 id="privacy">Private by design</h2>
   <div class="cols">
-    <p class="sub">Runs entirely on your Mac. No account, no server, no telemetry. The assistant uses the Claude Code or Codex login already on your Mac and only sends the results of the checks it runs (names and sizes, never file contents) to that provider. Security checks never read secret values. The only other connections: a daily update check (a static file) and company logos for your accounts.</p>
+    <p class="sub">Runs entirely on your Mac. No account, no server, no telemetry. The assistant uses the Claude Code or Codex login already on your Mac and only sends the results of the checks it runs (names and sizes, never file contents) to that provider. Security checks never read secret values. The other connections are a daily update check and the logos of your accounts' companies, and you can turn both off: <a href="https://github.com/gusplayer/macman/blob/main/docs/privacy.md">the full list</a>.</p>
     <p class="sub">It never deletes your data without asking. Cleaning only touches files their apps rebuild, and only when you press the button (or turn on the weekly clean-up); anything you might miss goes to a 7-day quarantine first; databases, photos and projects are only ever reported. The assistant can't delete or stop anything by itself — actions always go through a button you press.</p>
   </div>
 
   <h2 id="install">Install</h2>
   <div class="cols">
     <div class="dl">
-      <a class="btn primary" href="MacCare-latest.dmg" download>Download Macman __VERSION__</a>
-      <small>macOS 14 Sonoma or later · Apple Silicon and Intel · no account · app in Spanish for now</small>
+      <a class="btn primary" href="__DOWNLOAD__">Download Macman __VERSION__</a>
+      <small>macOS 14 Sonoma or later · Apple Silicon and Intel · English and Spanish · no account</small>
       <ol class="steps">
         <li>Open the DMG and drag Macman to Applications.</li>
-        <li>Open it: a short setup turns on the watchman and notifications.</li>
+        <!-- unsigned -->
+        <li>Open it. This version is not notarized by Apple yet, so macOS blocks it the first time: close the warning, go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.</li>
+        <!-- /unsigned -->
+        <li>A short setup turns on the watchman and notifications.</li>
         <li>For the assistant, have <a href="https://claude.com/claude-code">Claude Code</a> or <a href="https://github.com/openai/codex">Codex</a> signed in — it uses that login.</li>
       </ol>
-      <small>It updates itself: new versions are checked once a day and verified with a signature before installing.</small>
+      <small>It updates itself: it looks once a day and checks the signature before installing.</small>
     </div>
 <pre># developers, from the source code:
 # CLI, Claude Code skill, watchman, MCP
-git clone https://github.com/gusplayer/macman && cd macman && ./install.sh
+git clone https://github.com/gusplayer/macman
+cd macman && ./install.sh
 mac-care            # ask the assistant
 mac-care agents     # live AI sessions
 mac-care limits     # plan usage per account
 mac-care space      # what uses your disk</pre>
   </div>
 
-  <footer>MIT licensed · Not affiliated with Apple, MacPaw, Anthropic or OpenAI · “Mac” is a trademark of Apple Inc.</footer>
+  <footer><a href="https://github.com/gusplayer/macman">Source code</a>, MIT licensed · Not affiliated with Apple, MacPaw, Anthropic or OpenAI · “Mac” is a trademark of Apple Inc.</footer>
 </div>
 </body>
 </html>

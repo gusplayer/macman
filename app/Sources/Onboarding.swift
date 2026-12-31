@@ -318,7 +318,7 @@ struct GeneralSettings: View {
                                                                                set: { Updates.shared.automatic = $0 }))
                 Button("Buscar actualizaciones ahora") { Updates.shared.check() }
             } else {
-                Text("Actualizaciones: se activan con la primera versión publicada.").font(.caption).foregroundStyle(.secondary)
+                Text("Esta copia se compiló en este Mac: no busca actualizaciones.").font(.caption).foregroundStyle(.secondary)
             }
             CopyDiagnosticsRow()
             Button("Ver la bienvenida otra vez") { UserDefaults.standard.set(false, forKey: "onboarded") }

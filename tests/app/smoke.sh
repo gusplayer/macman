@@ -3,6 +3,7 @@
 # appear, that the engine answers and that nothing crashes: what the other tests cannot see.
 # It is a copy with another identifier, an empty home and no onboarding done, so it installs no
 # watchman and touches no real data. Its windows are on screen for a few seconds.
+# SMOKE_SIGN=<identity>: the one the app was built with, to try it under the hardened runtime that Apple asks for.
 set -e
 # One at a time, and never with tests/app/run.sh: both use the screen
 [ -n "$MACMAN_SCREEN" ] || MACMAN_SCREEN=1 exec lockf -k -t 300 "${TMPDIR:-/tmp}/macman-screen.lock" "$0" "$@"
@@ -25,7 +26,7 @@ trap finish EXIT
 mkdir -p "$TMP/home/Library/Preferences" "$TMP/home/Library/Application Support"
 cp -R "$APP" "$TMP/Smoke.app"
 plutil -replace CFBundleIdentifier -string "$ID" "$TMP/Smoke.app/Contents/Info.plist"
-codesign -f -s - "$TMP/Smoke.app" 2>/dev/null
+codesign -f -s "${SMOKE_SIGN:--}" --preserve-metadata=entitlements,flags "$TMP/Smoke.app" 2>/dev/null
 cat > "$TMP/windows.swift" <<'S'
 import CoreGraphics
 let pid = Int(CommandLine.arguments[1])!

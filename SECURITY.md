@@ -28,12 +28,12 @@ with a backup beside it.
 | Hostile repositories | Unattended `git` calls turn off hooks and `fsmonitor` |
 | Credentials in tool results | Values that look like credentials are masked before an MCP tool returns them. The security audit reports names, never values |
 | Microphone and Accessibility access | Only the separate dictation helper asks for them, so the assistant and the engine never inherit them |
-| Tampered updates | Sparkle checks an EdDSA signature. Bundled Python and Sparkle are pinned by SHA-256 |
+| Tampered updates | The list of versions and each download carry an EdDSA signature that Sparkle checks before opening them, so access to this repository or its website is not enough to publish one. Bundled Python and Sparkle are pinned by SHA-256 |
 
 The masking is based on patterns and can miss an unusual secret.
 
 ## Known limits
 
-- Builds are not notarized yet. Build from source, or check who signed a binary before you open it.
+- Builds are not notarized yet. Build from source, or check the SHA-256 of the first download; later versions are checked with the project's key.
 - If you run agents with `--dangerously-skip-permissions`, the two-step token slows a model down but
   cannot prove that a person agreed.

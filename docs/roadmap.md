@@ -5,8 +5,7 @@ Rough order of priority. Open an issue if you want to work on something.
 ## Before a public download
 
 - Developer ID signature and notarization.
-- A domain for the update feed, and a full test of an update.
-- Screenshots and a short video.
+- A short video.
 - Automatic tests on GitHub.
 
 ## Next

@@ -2340,6 +2340,9 @@ if CommandLine.arguments.dropFirst().first == "--app", let dir = CommandLine.arg
     LookApp.dir = dir
     LookApp.main()
 }
+#if SHOTS
+if CommandLine.arguments.dropFirst().first == "--shots" { MainActor.assumeIsolated { _ = NSApplication.shared; showcase(CommandLine.arguments[2]) }; exit(0) }
+#endif
 if CommandLine.arguments.dropFirst().first == "--ask" { MainActor.assumeIsolated { askServe(CommandLine.arguments[2]) }; exit(0) }
 if CommandLine.arguments.dropFirst().first == "--window" {
     MainActor.assumeIsolated {

@@ -8,6 +8,8 @@ Native macOS app and menu bar, a terminal command, and an MCP server, with an as
 > they follow your Mac's language unless you pick one in Settings. The download is
 > not notarized by Apple yet, so macOS asks you to allow it. Internally it is still called `mac-care` (command, data folder, MCP server).
 
+![The island, open under the notch: memory, processor, disk and plan usage, four Claude Code sessions with what each one is doing, and quick tools](site/open.png)
+
 ## Why
 
 General-purpose cleaners know how to clear Spotify's cache. They do not know that you have 97 test
@@ -33,6 +35,12 @@ nearly full disk plus memory pressure made one Mac reboot itself 10 times in two
 | **Assistant** | Ask "why is my Mac slow?" on any screen. It answers with real data through the MCP tools, using the `claude` or `codex` login you already have. No API keys |
 | **MCP server** | 22 tools so any agent can query the Mac: health, sessions, spend, disk, security, history |
 
+### Answer Claude Code without leaving what you are doing
+
+Off until you turn it on, one account at a time. You see the whole command, and a click allows it once.
+
+![A card in the island: the session "New landing" asks for permission to run a command, with the buttons Go, Deny and Allow once](site/permission.png)
+
 ## Requirements
 
 - macOS 14 or later, Apple Silicon or Intel.
@@ -53,8 +61,10 @@ This version is not signed with an Apple Developer ID, so macOS blocks it the fi
 2. Go to System Settings → Privacy & Security, scroll down and click **Open Anyway**.
 
 Only do this for a copy downloaded from this repository. Its SHA-256 is next to the download, and you can always
-build it yourself instead. The downloaded app does not update itself: new versions appear in Releases, and macOS may
-ask for permissions again after you install one.
+build it yourself instead.
+
+From 1.3.0 on, the downloaded app updates itself: it looks once a day and only installs a version signed with this project's
+key. Until it has an Apple Developer ID, macOS may ask for its permissions again after an update.
 
 **From source:**
 
@@ -104,6 +114,7 @@ A tool that can delete files should be explicit about its limits:
 - The assistant inside the app cannot stop processes or delete files. It proposes; you press a button.
 - MCP actions need two steps, enforced by the server with a one-time token.
 - No telemetry, no account, no server. See [what leaves your Mac](docs/privacy.md).
+- It must not be the problem it looks for: under 1 % of one core in the background ([measured](docs/monitoring.md#the-watchman)).
 
 ## Uninstall
 

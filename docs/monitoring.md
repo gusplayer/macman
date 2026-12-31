@@ -23,7 +23,10 @@ So **free disk space is part of your memory**. That is why Macman watches both t
 
 `bin/monitor.sh` is a launchd agent. Every 10 seconds it reads memory pressure, swap and disk with
 cheap system calls. It saves a sample every minute and runs slower checks (CPU per process) every 15
-minutes. It is estimated to use around 0.3 % of one core.
+minutes. It uses around 0.4 % of one core.
+
+Everything together (the app in the background, the island and the watchman) used **0.7 % of one core** and 120 MB, measured
+for five minutes on an M4 Pro in normal use. Measure yours, or any other app, with `tools/cost.py 300`.
 
 | Signal | Source | Note |
 |---|---|---|

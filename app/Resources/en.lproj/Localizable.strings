@@ -148,7 +148,7 @@
 "Actividad" = "Activity";
 "Actividad en vivo cada 2 s (CPU y memoria de la sesión y todo lo que lanzó). * Costo equivalente a precio de la API." = "Live activity every 2 s (CPU and memory of the session and everything it launched). * Cost equivalent at API prices.";
 "Activos" = "Active";
-"Actualizaciones: se activan con la primera versión publicada." = "Updates: they start with the first published version.";
+"Esta copia se compiló en este Mac: no busca actualizaciones." = "This copy was built on this Mac: it does not look for updates.";
 "Actualizar" = "Refresh";
 "Actuar antes de que el Mac se bloquee" = "Act before the Mac freezes";
 "Además, %lld proyectos sin uso reciente tienen %@ de dependencias que se pueden volver a instalar." = "Also, %lld projects without recent use have %@ of dependencies that can be installed again.";
