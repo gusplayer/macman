@@ -104,7 +104,7 @@ struct SpaceView: View {
         }
         .onAppear { runTriggered() }
         .onChange(of: router.triggerClean) { _, _ in runTriggered() }
-        .sheet(isPresented: $showPlan) { planSheet }
+        .sheet(isPresented: $showPlan) { planSheet.sheetBackdrop() }
     }
 
     private func load(refresh: Bool) async {

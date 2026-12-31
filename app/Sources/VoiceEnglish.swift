@@ -32,6 +32,8 @@ extension VoiceOrder {
             }
         }
 
+        if let p = PomodoroOrder.english(t) { return .pomodoro(p) }
+
         if starts("how\\w*|what|whats|status|tell me") {
             let quantity = "how|hows|much|many|what|whats|is|are|there|left|free|available|remaining|have|has|got|do|does|i|used|using|use|usage|being|level|status|full|charge|charged|percentage|load|busy|tell|doing"
             for (topic, words) in [(Topic.memory, "memory|ram"), (.disk, "disk|drive|space|storage|ssd"), (.battery, "battery"), (.cpu, "cpu|processor")]
@@ -88,7 +90,7 @@ extension VoiceOrder {
         if has("session|one") && has("wait\\w*|pending|asking|needs") { return .waitingSession }
         let places: [(String, VoiceOrder)] = [
             ("ports?|servers?", .ports), ("memory|ram", .page(.memory)), ("cpu|processor", .page(.cpu)), ("disk|space|storage", .page(.disk)),
-            ("sessions", .page(.sessions)), ("profiles", .page(.profiles)), ("power|energy", .page(.power)), ("settings|preferences|configuration", .section(.settings)),
+            ("sessions", .page(.sessions)), ("profiles", .page(.profiles)), ("power|energy", .page(.power)), ("pomodoro", .page(.pomodoro)), ("settings|preferences|configuration", .section(.settings)),
             ("accounts?|limits?", .section(.accounts)), ("projects|data|databases", .section(.projects)), ("protection|security", .section(.protection)),
             ("performance", .section(.performance)), ("home", .section(.home))]
         for (p, order) in places where bare.split(separator: " ").allSatisfy({ $0.range(of: "^(?:\(p)|open|\(small))$", options: .regularExpression) != nil }) && has(p) { return order }

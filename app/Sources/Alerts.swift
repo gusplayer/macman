@@ -171,6 +171,8 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
             seen.insert(a.topic)
             // a process that ended has no alert of its own to close it
             if a.category == .cpu, let pid = Int32(a.kind.dropFirst("cpu-".count)), kill(pid, 0) != 0 { continue }
+            // nor does a limit whose window started over
+            if a.category == .limit, Limits.isOver(a.kind, since: a.ts, Store.shared.full?.agents.limits, warn: Int(Prefs.setting("LIMIT_WARN_PCT") ?? "") ?? LimitResets.full) { continue }
             if !a.isResolved && a.level != "info" { out.append(a) }
         }
         return out.sorted { $0.uiLevel > $1.uiLevel }
@@ -269,11 +271,12 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
         c.threadIdentifier = a.topic
         // the island shows ordinary warnings by itself: one place, not two. Critical ones use both,
         // and when notifications are off the island is the only voice left.
+        let hushed = a.level == "warn" && IslandController.shared.hushed
         let island = !a.quiet && !a.isResolved && (a.level == "warn" || (a.level == "critical" && denied)) && IslandController.shared.showsAlerts
         if island { IslandController.shared.alert(a) }
         // no notifications and no island: the plain banner the watchman uses when the app is closed
-        if denied && !island && !a.quiet && !a.isResolved && a.level != "info" { plainBanner(a.title, a.message) }
-        switch a.quiet || island || (a.level == "warn" && IslandController.shared.hushed) ? "info" : a.level {
+        if denied && !island && !hushed && !a.quiet && !a.isResolved && a.level != "info" { plainBanner(a.title, a.message) }
+        switch a.quiet || island || hushed ? "info" : a.level {
         case "critical":
             c.sound = .defaultCritical
             c.interruptionLevel = .timeSensitive
@@ -289,6 +292,26 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
         // same identifier per topic: the new one replaces the old instead of piling up
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "mac-care." + a.topic, content: c, trigger: nil))
     }
+
+    /// Something newer says its problem is gone.
+    func isOver(_ a: AlertItem) -> Bool { history.first { $0.topic == a.topic }?.isResolved == true }
+
+    /// An event of the island that nobody could see there (an app in full screen, the display asleep).
+    /// `quietly`: only in the Notification Center.
+    func tell(_ p: IslandPeek, quietly: Bool = false) {
+        let id = "mac-care." + (p.note ?? "island-" + (p.sessions.first?.session.sessionId ?? p.title))
+        missed[id] = p
+        if missed.count > 20, let old = missed.min(by: { $0.value.at < $1.value.at })?.key { missed[old] = nil }
+        if denied { return quietly ? () : plainBanner(p.title, p.detail) }
+        let c = UNMutableNotificationContent()
+        if quietly { c.interruptionLevel = .passive }
+        c.title = p.title
+        c.body = p.detail
+        c.categoryIdentifier = AlertCategory.general.rawValue
+        c.userInfo = ["kind": "island", "title": p.title, "message": p.detail, "island": id]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
+    }
+    private var missed: [String: IslandPeek] = [:]
 
     /// `osascript` shows it under its own permission. The texts travel as arguments, never inside the script.
     private func plainBanner(_ title: String, _ text: String) {
@@ -334,7 +357,9 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
         let pid = info["pid"] as? Int
         let ts = info["ts"] as? Double
         let start = info["start"] as? String
+        let island = info["island"] as? String
         Task { @MainActor in
+            if let island, action == UNNotificationDefaultActionIdentifier, let p = AlertCenter.shared.missed.removeValue(forKey: island) { p.run(); return completionHandler() }
             AlertCenter.shared.handle(action: action, kind: kind, title: title, message: message, pid: pid, start: start, ts: ts)
             completionHandler()
         }

@@ -118,7 +118,7 @@ SPANISH = re.compile(r"[áéíóúñÁÉÍÓÚÑ¿¡]|(?<![\w-])(de|la|el|los|la
 # Compared or shown as they are in both languages
 AS_IS = {"Español", "en pausa", "en"}
 # They read what the user says: their Spanish words are data, not texts to show
-PARSERS = ("VoiceOrder.swift", "VoiceEnglish.swift", "SpokenTask.swift")
+PARSERS = ("VoiceOrder.swift", "VoiceEnglish.swift", "SpokenTask.swift", "VoicePomodoro.swift")
 
 
 # Texts the engine compares in Spanish and translates where it shows them: T(f["category"]), status_text()

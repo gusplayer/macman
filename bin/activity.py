@@ -9,6 +9,7 @@ stretch ends when nothing is touched for ACTIVE_GAP_SECS; what an agent does alo
 Files in <state>/activity, all with "start end" lines (epoch seconds): `spans`, `now` (the stretch
 going on) and `imported`.
 """
+import bisect
 import datetime
 import json
 import os
@@ -57,12 +58,12 @@ def midnight(day):
 
 
 def by_day(spans, days, today):
-    """The last `days` days, oldest first. A stretch that crosses midnight counts in both."""
-    out = []
+    """The last `days` days, oldest first. A stretch that crosses midnight counts in both. `spans` come merged."""
+    out, starts, ends = [], [s[0] for s in spans], [s[1] for s in spans]
     for i in range(days - 1, -1, -1):
         day = today - datetime.timedelta(days=i)
         lo, hi = midnight(day), midnight(day + datetime.timedelta(days=1))
-        own = [[max(a, lo), min(b, hi)] for a, b in spans if a < hi and b > lo]
+        own = [[max(a, lo), min(b, hi)] for a, b in spans[bisect.bisect_right(ends, lo):bisect.bisect_left(starts, hi)]]
         out.append({"day": day.isoformat(), "secs": sum(b - a for a, b in own), "spans": own,
                     "first": own[0][0] if own else None, "last": own[-1][1] if own else None})
     return out

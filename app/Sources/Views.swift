@@ -502,7 +502,7 @@ func shortDay(_ d: String) -> String {
 }
 
 /// Made once: the charts ask for every bar, and a formatter is the slow part.
-private enum DayFormat {
+enum DayFormat {
     static let read: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
     static let short: DateFormatter = { let f = DateFormatter(); f.locale = L10n.locale; f.dateFormat = "EEE d"; return f }()
 }

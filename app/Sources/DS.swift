@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Design tokens: one spacing scale, three radii, a few type roles. Every container uses these so
@@ -15,17 +16,24 @@ enum DS {
         static let meta = Font.caption
         static let tiny = Font.system(size: 11)   // smallest size allowed (contrast/legibility)
     }
+    /// In dark mode the app is as black as the island and its cards have the tone of the island's; in light
+    /// mode, what macOS uses.
+    enum Palette {
+        static let window = NSColor(name: nil) { $0.isDark ? .black : .windowBackgroundColor }
+        static let card = Color(white: 0.09)
+    }
 }
 
 /// The content layer: solid, so text never depends on what is behind it.
 private struct Surface: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
     let radius: CGFloat
     let tint: Color?
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
-            .background { if let tint { shape.fill(tint.opacity(0.10)) } else { shape.fill(.background.secondary) } }
+            .background { if let tint { shape.fill(tint.opacity(scheme == .dark ? 0.16 : 0.10)) } else if scheme == .dark { shape.fill(DS.Palette.card) } else { shape.fill(.background.secondary) } }
             .overlay { if contrast == .increased { shape.strokeBorder(.secondary, lineWidth: 1) } }
     }
 }
@@ -35,6 +43,17 @@ extension View {
     func surface(_ radius: CGFloat = DS.Radius.card, tint: Color? = nil) -> some View {
         modifier(Surface(radius: radius, tint: tint))
     }
+
+    /// The background of the main window, and of its toolbar.
+    func windowBackdrop() -> some View { background(WindowBackdrop()) }
+
+    /// The sidebar, the assistant and the toolbar are macOS's own in light mode and black in dark mode, where
+    /// their material turns gray next to the content.
+    func panelBackdrop() -> some View { modifier(PanelBackdrop()) }
+    func toolbarBackdrop() -> some View { modifier(ToolbarBackdrop()) }
+
+    /// The same one for a sheet.
+    func sheetBackdrop() -> some View { presentationBackground(Color(nsColor: DS.Palette.window)) }
 
     /// What floats over the content. macOS makes it opaque with Reduce Transparency.
     @ViewBuilder func floatingGlass<S: Shape>(in shape: S) -> some View {
@@ -58,4 +77,32 @@ extension View {
     @ViewBuilder func softTopEdge() -> some View {
         if #available(macOS 26, *) { scrollEdgeEffectStyle(.soft, for: .top) } else { self }
     }
+}
+
+private extension NSAppearance {
+    var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+}
+
+private struct PanelBackdrop: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content.scrollContentBackground(scheme == .dark ? .hidden : .automatic)
+            .background { if scheme == .dark { Color.black.ignoresSafeArea() } }
+    }
+}
+
+private struct ToolbarBackdrop: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        // from behind, so changing the theme does not build the page again
+        content.background { if scheme == .dark { Color.clear.toolbarBackground(.black, for: .windowToolbar) } }
+    }
+}
+
+private struct WindowBackdrop: NSViewRepresentable {
+    final class Backdrop: NSView {
+        override func viewDidMoveToWindow() { window?.backgroundColor = DS.Palette.window }
+    }
+    func makeNSView(context: Context) -> NSView { Backdrop() }
+    func updateNSView(_ v: NSView, context: Context) {}
 }

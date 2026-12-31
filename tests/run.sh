@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 echo "shell syntax…"
-for f in "$ROOT"/bin/*.sh "$ROOT"/bin/mac-care "$ROOT"/install.sh "$ROOT"/app/build.sh "$ROOT"/app/Media/build.sh "$ROOT"/tests/app/{run,smoke}.sh; do bash -n "$f"; done
+for f in "$ROOT"/bin/*.sh "$ROOT"/bin/mac-care "$ROOT"/install.sh "$ROOT"/app/build.sh "$ROOT"/app/Media/build.sh "$ROOT"/tests/app/{run,smoke,ask}.sh; do bash -n "$f"; done
 echo "python…"
 export MC_LANG=es   # the tests compare the texts in the code; test_i18n.py tries the English ones
 # Independent parts at the same time, each in its own HOME. The watchman's tests wait for its real

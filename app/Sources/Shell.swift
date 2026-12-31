@@ -105,6 +105,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .panelBackdrop()
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
             .safeAreaInset(edge: .bottom) {
                 if let st = store.status {
@@ -142,6 +143,7 @@ struct ContentView: View {
               }.softTopEdge() }
             }
             .navigationTitle(section.title)
+            .toolbarBackdrop()
             .toolbar {
                 ToolbarItemGroup {
                     Button { store.refreshFull() } label: { Label("Actualizar", systemImage: "arrow.clockwise") }
@@ -154,11 +156,13 @@ struct ContentView: View {
             }
             .inspector(isPresented: $router.showChat) {
                 ChatView()
+                    .panelBackdrop()
                     .inspectorColumnWidth(min: 300, ideal: 360, max: 520)
             }
         }
         .buttonBorderShape(.capsule)
         .frame(minWidth: 900, minHeight: 620)
+        .windowBackdrop()
         // The chat closes by itself when the window gets too narrow for it and the content (which
         // otherwise squeezes the sidebar), and comes back when there is room again. Only on
         // crossing the threshold, so opening it by hand in a narrow window is respected.
@@ -178,10 +182,10 @@ struct ContentView: View {
         })
         .onChange(of: router.showChat) { _, v in if v { chatAutoHidden = false }; makeRoom() }
         .onChange(of: wide) { _, _ in makeRoom() }
-        .sheet(isPresented: $router.showCloseIdle) { CloseIdleSheet().environmentObject(store) }
-        .sheet(isPresented: $router.showReport) { ReportSheet() }
-        .sheet(isPresented: $router.showAlerts) { AlertsSheet().environmentObject(store) }
-        .sheet(isPresented: $showOnboarding) { OnboardingView() }
+        .sheet(isPresented: $router.showCloseIdle) { CloseIdleSheet().environmentObject(store).sheetBackdrop() }
+        .sheet(isPresented: $router.showReport) { ReportSheet().sheetBackdrop() }
+        .sheet(isPresented: $router.showAlerts) { AlertsSheet().environmentObject(store).sheetBackdrop() }
+        .sheet(isPresented: $showOnboarding) { OnboardingView().sheetBackdrop() }
         .onAppear {
             if !onboarded { showOnboarding = true }
             // asked while the window was closed (its content was not there to notice)

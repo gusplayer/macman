@@ -29,11 +29,21 @@ codesign -f -s - "$TMP/Smoke.app" 2>/dev/null
 cat > "$TMP/windows.swift" <<'S'
 import CoreGraphics
 let pid = Int(CommandLine.arguments[1])!
-let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+func windows(_ o: CGWindowListOption) -> [[String: Any]] { CGWindowListCopyWindowInfo([o], kCGNullWindowID) as? [[String: Any]] ?? [] }
+func isMain(_ w: [String: Any]) -> Bool {
+    w[kCGWindowOwnerPID as String] as? Int == pid && w[kCGWindowLayer as String] as? Int == 0 && (w[kCGWindowBounds as String] as? [String: Double])?["Width"] ?? 0 >= 800
+        && (w[kCGWindowBounds as String] as? [String: Double])?["Height"] ?? 0 >= 400
+}
+let list = windows(.optionOnScreenOnly)
+// Over an app in full screen the island shows, but the main window opens in the desktop behind: it is there and
+// not on screen. The layer of the Dock tells: it is on every desktop but those.
+if !list.contains(where: isMain), !list.contains(where: { $0[kCGWindowOwnerName as String] as? String == "Dock" && $0[kCGWindowLayer as String] as? Int == 20 }), windows(.optionAll).contains(where: isMain) {
+    print("main"); fputs("an app is in full screen, or the Mac is locked: the main window opened behind\n", stderr)
+}
 for w in list where w[kCGWindowOwnerPID as String] as? Int == pid {
     let b = w[kCGWindowBounds as String] as? [String: Double] ?? [:]
     let width = b["Width"] ?? 0, layer = w[kCGWindowLayer as String] as? Int ?? 0
-    if layer == 0 && width >= 800 { print("main") }
+    if isMain(w) { print("main") }
     if layer > 25 && width >= 150 && (b["Y"] ?? 99) < 1 { print("island") }
 }
 S
@@ -45,12 +55,12 @@ seen=""
 for _ in $(seq 1 40); do
   sleep 0.5
   kill -0 "$PID" 2>/dev/null || { echo "the app closed by itself:"; tail -20 "$TMP/out"; PID=""; exit 1; }
-  seen="$("$TMP/windows" "$PID" | sort -u | tr '\n' ' ')"
+  seen="$("$TMP/windows" "$PID" 2>"$TMP/where" | sort -u | tr '\n' ' ')"
   engine=no; pgrep -P "$PID" -f 'snapshot.py serve' >/dev/null && engine=yes
   [ "$seen" = "island main " ] && [ $engine = yes ] && break
 done
 sleep 3        # and it stays alive
 kill -0 "$PID" 2>/dev/null || { echo "the app closed by itself:"; tail -20 "$TMP/out"; PID=""; exit 1; }
 [ -e "$TMP/home/Library/LaunchAgents" ] && { echo "it installed a watchman without asking"; exit 1; }
-[ "$seen" = "island main " ] && [ "$engine" = yes ] && { echo "real app: OK"; exit 0; }
+[ "$seen" = "island main " ] && [ "$engine" = yes ] && { cat "$TMP/where"; echo "real app: OK"; exit 0; }
 echo "windows: ${seen:-none} · engine: $engine"; tail -20 "$TMP/out"; exit 1

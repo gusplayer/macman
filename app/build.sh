@@ -66,7 +66,7 @@ fi
 echo "→ compilando (Apple Silicon + Intel)"
 mkdir -p "$BUNDLE/Contents/Frameworks"
 rsync -a "$ROOT/vendor/sparkle/Sparkle.framework" "$BUNDLE/Contents/Frameworks/"
-# the four compilations are independent: at the same time, each with its own exit status
+# the six compilations are independent: at the same time, each with its own exit status
 compile_app() {
   xcrun swiftc -swift-version 5 -parse-as-library -target $1-apple-macos14.0 -Osize -wmo -Xlinker -dead_strip \
     -F "$ROOT/vendor/sparkle" -framework Sparkle -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
@@ -76,11 +76,16 @@ compile_helper() {
   xcrun swiftc -swift-version 5 -target $1-apple-macos14.0 -Osize -wmo -Xlinker -dead_strip \
     -o "$BUILD/MacCareDictation-$1" "$APP_DIR"/Shared/*.swift "$APP_DIR"/Dictation/*.swift
 }
-rm -f "$BUILD"/MacCare-{arm64,x86_64} "$BUILD"/MacCareDictation-{arm64,x86_64}
+compile_answer() {
+  xcrun swiftc -swift-version 5 -target $1-apple-macos14.0 -Osize -wmo -Xlinker -dead_strip \
+    -o "$BUILD/macman-answer-$1" "$APP_DIR"/Shared/*.swift "$APP_DIR"/Answer/*.swift
+}
+rm -f "$BUILD"/MacCare-{arm64,x86_64} "$BUILD"/MacCareDictation-{arm64,x86_64} "$BUILD"/macman-answer-{arm64,x86_64}
 PIDS=""
 for arch in arm64 x86_64; do
   compile_app $arch & PIDS="$PIDS $!"
   compile_helper $arch & PIDS="$PIDS $!"
+  compile_answer $arch & PIDS="$PIDS $!"
 done
 for p in $PIDS; do wait $p; done   # set -e: any failure stops the build
 lipo -create -output "$BUNDLE/Contents/MacOS/MacCare" "$BUILD/MacCare-arm64" "$BUILD/MacCare-x86_64"
@@ -118,6 +123,11 @@ cat > "$HELPER/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# What Claude Code runs to ask through the island (app/Answer). Also used from a copy in the state folder
+ANSWER="$BUNDLE/Contents/Helpers/macman-answer"
+lipo -create -output "$ANSWER" "$BUILD/macman-answer-arm64" "$BUILD/macman-answer-x86_64"
+strip -x "$ANSWER"
 
 echo "→ ícono"
 ICONSET="$BUILD/AppIcon.iconset"
@@ -194,6 +204,7 @@ sign "$SP/Updater.app"
 sign "$BUNDLE/Contents/Frameworks/Sparkle.framework"
 sign "$BUNDLE/Contents/Frameworks/libMacmanMedia.dylib"
 sign --entitlements "$APP_DIR/dictation.entitlements" "$HELPER"
+sign --identifier io.github.gusplayer.mac-care.answer "$ANSWER"      # each end checks the other by its identifier
 sign --entitlements "$APP_DIR/app.entitlements" "$BUNDLE"
 
 if [ $INSTALL = 1 ]; then

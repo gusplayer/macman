@@ -64,7 +64,8 @@ struct IslandRoot: View {
                 WingSide(items: model.prefs.left, model: model)
                 Spacer(minLength: 0)          // the notch, when there is one
                 WingSide(items: model.prefs.right, model: model)
-                if let t = model.media { MediaWave(playing: t.playing).frame(width: IslandMetrics.mediaCell).padding(.leading, model.prefs.right.isEmpty ? 0 : IslandMetrics.between) }
+                if let c = model.call { MicMark(call: c).padding(.leading, model.prefs.right.isEmpty ? 0 : IslandMetrics.between) }
+                if let t = model.media { MediaWave(playing: t.playing).frame(width: IslandMetrics.mediaCell).padding(.leading, model.prefs.right.isEmpty && model.call == nil ? 0 : IslandMetrics.between) }
             }
         }
         .padding(.horizontal, surface.mode == .expanded ? 14 : IslandMetrics.edge)
@@ -77,7 +78,7 @@ struct IslandRoot: View {
 
     @ViewBuilder private var content: some View {
         switch surface.mode {
-        case .peek: if let p = model.peek { PeekView(peek: p, controller: controller).transition(.opacity) }
+        case .peek: if let a = model.peek?.ask, model.peek?.veiled == false { AskCard(item: a, controller: controller).id(a.id).transition(.opacity) } else if let p = model.peek { PeekView(peek: p, controller: controller).transition(.opacity) }
         case .dictation: DictationHUD(model: model, controller: controller).transition(.opacity)
         case .expanded: ExpandedView(model: model, controller: controller, store: store).transition(.opacity)
         case .reply: if let r = model.reply { ReplyView(reply: r, controller: controller).transition(.opacity) }
@@ -147,7 +148,7 @@ struct WingView: View {
     }
 
     @ViewBuilder private var sessions: some View {
-        let (n, kind) = model.count, shown = model.shownProviders, done = model.done.count
+        let (n, kind) = model.count, shown = model.shownProviders, done = model.done.count, bad = model.doneBadly
         HStack(spacing: 4) {
             HStack(spacing: 2) {
                 if shown.contains(.claude) { ProviderBadge(isCodex: false, size: 15) }
@@ -155,19 +156,19 @@ struct WingView: View {
             }
             .opacity(kind == .open ? 0.5 : 1)
             .overlay(alignment: .bottomTrailing) {        // some answer is ready
-                if done > 0 { Image(systemName: "checkmark.circle.fill").font(.system(size: 8)).foregroundStyle(.black, .green).background(.black, in: .circle).offset(x: 3, y: 2) }
+                if done > 0 { Image(systemName: bad ? "exclamationmark.circle.fill" : "checkmark.circle.fill").font(.system(size: 8)).foregroundStyle(.black, bad ? .orange : .green).background(.black, in: .circle).offset(x: 3, y: 2) }
             }
             // the color says what is counted; blue: they wait for the user; white: at work; green: finished; dimmed: only open
             VStack(alignment: .leading, spacing: -1) {
                 Text("LLM").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
-                Text("\(n)").font(.system(size: 11, weight: .semibold)).foregroundStyle(kind == .waiting ? Color.waits : (kind == .busy ? .white : (kind == .done ? .green : Color.white.opacity(0.6))))
+                Text("\(n)").font(.system(size: 11, weight: .semibold)).foregroundStyle(kind == .waiting ? Color.waits : (kind == .busy ? .white : (kind == .done ? (bad ? .orange : .green) : Color.white.opacity(0.6))))
             }
             .lineLimit(1).fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([L("\(n) sesiones de IA esperan tu respuesta"), L("\(n) sesiones de IA trabajando"), L("\(n) sesiones de IA terminaron"),
                              L("\(n) sesiones de IA abiertas, sin actividad")][kind == .waiting ? 0 : (kind == .busy ? 1 : (kind == .done ? 2 : 3))]
-                            + (done > 0 && kind != .done ? L("; \(done) terminaron") : ""))
+                            + (done > 0 && kind != .done ? L("; \(done) terminaron") : "") + (bad ? L("; alguna se detuvo por un error") : ""))
     }
 }
 
@@ -176,7 +177,8 @@ struct WingView: View {
 struct PeekView: View {
     let peek: IslandPeek
     let controller: IslandController
-    var body: some View {
+    var body: some View { if let t = peek.text { QuotedPeek(peek: peek, text: t, controller: controller, press: press) } else { plain } }
+    private var plain: some View {
         HStack(spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: peek.icon).font(.system(size: 18)).foregroundStyle(peek.color).frame(width: 24).accessibilityHidden(true)
@@ -189,8 +191,7 @@ struct PeekView: View {
             .contentShape(Rectangle())
             .onTapGesture { press() }              // the text too, not only the button
             IslandButton(peek.button) { press() }
-            Button { controller.dismissPeek() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).frame(width: 28, height: 28).contentShape(Rectangle()) }
-                .buttonStyle(.plain).foregroundStyle(.white.opacity(0.6)).accessibilityLabel("Descartar")
+            PeekClose(controller: controller)
         }
         .padding(.leading, 18).padding(.trailing, 10)
         .frame(height: 58)
@@ -293,9 +294,9 @@ struct VoiceBars: View {
 // MARK: - Open
 
 /// What a session is doing and since when.
-func sessionText(_ s: LiveSession, done: Bool, now: Date = Date()) -> String {
+func sessionText(_ s: LiveSession, done: Bool, failed: Bool = false, now: Date = Date()) -> String {
     let time = s.since.map { fmtSpan(max(0, Int(now.timeIntervalSince($0)))) }
-    if done, !s.isWaiting, !s.isBusy { return L("Terminó") + (time.map { L(" hace ") + $0 } ?? "") }
+    if done, !s.isWaiting, !s.isBusy { return (failed ? L("Se detuvo") : L("Terminó")) + (time.map { L(" hace ") + $0 } ?? "") }
     let what = s.isWaiting ? (waitText(s.waitingFor).hasPrefix(L("Pide")) ? L("Pide permiso") : L("Te espera")) : (s.isBusy ? L("Trabajando") : L("Inactiva"))
     return what + (time.map { " · " + $0 } ?? "")
 }
@@ -308,34 +309,38 @@ struct IslandSessionRow: View {
     @State private var hover = false
     var body: some View {
         let done = model.done[s.sessionId] != nil && !s.isWaiting && !s.isBusy, quiet = !s.isWaiting && !s.isBusy && !done, lost = model.lost == s.sessionId
-        let hint = model.hint(s), what = lost ? L("No encuentro su ventana") : sessionText(s, done: done)
-        Button { controller.visit(s) } label: {
+        let failed = done && model.failure(s) != nil, line = model.line(s), full = model.nearlyFull(s)
+        let ask = AskCenter.shared.pending(s)       // it can be answered here
+        let hint = model.hint(s), what = lost ? L("No encuentro su ventana") : (ask?.fromAgent == true ? L("Un subagente pide permiso") : sessionText(s, done: done, failed: failed))
+        Button { if let ask { AskCenter.shared.open(ask) } else { controller.visit(s) } } label: {
             HStack(spacing: 8) {
                 ProviderBadge(isCodex: s.provider == .codex, size: 18).opacity(quiet ? 0.5 : 1)
                     .overlay(alignment: .bottomTrailing) {      // blue bubble: it waits for you; white: at work; green check: it finished
                         if !quiet {
-                            Image(systemName: s.isWaiting ? "bubble.left.fill" : (done ? "checkmark.circle.fill" : "circle.fill")).font(.system(size: s.isWaiting || done ? 9 : 7))
-                                .foregroundStyle(s.isWaiting ? Color.waits : (done ? .green : .white)).padding(1).background(.black, in: .circle).offset(x: 4, y: 3)
+                            Image(systemName: s.isWaiting ? "bubble.left.fill" : (failed ? "exclamationmark.circle.fill" : (done ? "checkmark.circle.fill" : "circle.fill"))).font(.system(size: s.isWaiting || done ? 9 : 7))
+                                .foregroundStyle(s.isWaiting ? Color.waits : (failed ? .orange : (done ? .green : .white))).padding(1).background(.black, in: .circle).offset(x: 4, y: 3)
                         }
                     }
                     .frame(width: 22)
                 Text(s.label).lineLimit(1).foregroundStyle(.white.opacity(quiet && !hover ? 0.75 : 1)).layoutPriority(1)
                 if let hint { Text(hint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).frame(minWidth: 44, alignment: .leading) }
-                Spacer(minLength: 6)
+                RowLine(text: line)
+                if let full { ContextMark(part: full) }
                 Text(what).font(.system(size: 11, weight: s.isWaiting ? .semibold : .medium)).fixedSize()
-                    .foregroundStyle(lost ? Color.orange : (s.isWaiting ? .waits : (done ? .green : .white.opacity(s.isBusy ? 0.9 : 0.6))))
-                Text("Ir").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(quiet && !hover ? 0.7 : 1))
-                    .padding(.horizontal, 10).padding(.vertical, 5).background(.white.opacity(hover ? 0.28 : (quiet ? 0.08 : 0.16)), in: .capsule)
+                    .foregroundStyle(lost || failed ? Color.orange : (s.isWaiting || ask != nil ? .waits : (done ? .green : .white.opacity(s.isBusy ? 0.9 : 0.6))))
+                Text(ask == nil ? "Ir" : "Contestar").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(quiet && !hover ? 0.7 : 1))
+                    .fixedSize().padding(.horizontal, 10).padding(.vertical, 5).background(.white.opacity(hover ? 0.28 : (quiet ? 0.08 : 0.16)), in: .capsule)
             }
             .padding(.horizontal, 4)
             .frame(height: IslandMetrics.row)
-            .background(.white.opacity(hover ? 0.08 : 0), in: .rect(cornerRadius: 8))
+            .background(.white.opacity(model.selected == s.sessionId ? 0.16 : (hover ? 0.08 : 0)), in: .rect(cornerRadius: 8))
+            .overlay { if model.selected == s.sessionId { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.5)) } }      // the one Return goes to
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).onHover { hover = $0 }
         .padding(.horizontal, -4)
-        .help("\(s.label), en \(s.project). Abrir su pestaña")
-        .accessibilityLabel(L("Ir a \(s.label)") + (hint.map { ", \($0)" } ?? "") + ", " + what)
+        .help(ask == nil ? model.help(s) : L("\(s.label), en \(s.project). Ver qué pide y contestar aquí"))
+        .accessibilityLabel((ask == nil ? L("Ir a \(s.label)") : L("Contestar a \(s.label)")) + (hint.map { ", \($0)" } ?? "") + ", " + what + model.spoken(s))
     }
 }
 
@@ -345,7 +350,7 @@ struct IslandSessionsPage: View {
     let controller: IslandController
     var body: some View {
         PageHeader(model.sessions.count == 1 ? L("1 sesión abierta") : L("\(model.sessions.count) sesiones abiertas"), controller, more: L("Abrir en Macman"), .agents)
-        if model.sessions.count > IslandMetrics.allRows { ScrollView { list } } else { list }
+        if model.sessions.count > IslandMetrics.allRows { ScrollViewReader { p in ScrollView { list }.onChange(of: model.selected) { _, id in if let id { p.scrollTo(id) } } } } else { list }
         Spacer(minLength: 0)
     }
     private var list: some View { VStack(spacing: 0) { ForEach(model.ordered) { IslandSessionRow(s: $0, model: model, controller: controller) } } }
@@ -362,11 +367,15 @@ struct ExpandedView: View {
             case .power: power
             case .awake: awake
             case .pomodoro: PomodoroPage(model: model, controller: controller)
+            case .time: ActiveTimePage(controller: controller)
             case .sessions: IslandSessionsPage(model: model, controller: controller)
+            case .meanwhile: MeanwhilePage(model: model, controller: controller)
             case .profiles: ProfilesPage(model: model, controller: controller)
             case .memory, .cpu: AppsPage(byCPU: model.page == .cpu, model: model, controller: controller, store: store)
             case .disk: DiskPage(controller: controller)
             case .scan: ScanPage(controller: controller)
+            case .ask: AskPage(controller: controller)
+            case .limits: LimitsPage(model: model, controller: controller, store: store)
             case .main:
                 if !model.prefs.widgets.isEmpty {
                     HStack(spacing: 8) { ForEach(model.prefs.widgets) { w in WidgetView(widget: w, store: store, open: w.page == nil && w.section == nil ? nil : { controller.open(w) }) } }
@@ -376,7 +385,8 @@ struct ExpandedView: View {
                 if let t = model.media { MediaCard(track: t, controller: controller) }
                 if !model.tools.isEmpty {
                     HStack(spacing: 8) { ForEach(model.tools) { t in
-                        if t == .pomodoro, let p = model.pomodoro { PomodoroTool(p: p) { controller.use(t) } } else { ToolButton(tool: t, awake: t == .awake ? model.awakeUntil : nil) { controller.use(t) } }
+                        Group { if t == .pomodoro, let p = model.pomodoro { PomodoroTool(p: p) { controller.use(t) } } else if t == .mic { MicTool(call: model.call) { controller.use(t) } } else { ToolButton(tool: t, awake: t == .awake ? model.awakeUntil : nil) { controller.use(t) } } }
+                            .environment(\.keyHint, model.keyboard ? model.tools.firstIndex(of: t).map { $0 + 1 } : nil)
                     } }
                         .frame(height: IslandMetrics.tools)
                 }
@@ -412,6 +422,7 @@ struct ExpandedView: View {
         HStack(spacing: 8) {
             ForEach(KeepAwake.choices, id: \.title) { c in
                 IslandTile(icon: c.seconds == nil ? "infinity" : "cup.and.saucer.fill", title: c.title, help: L("Mantener despierto: \(c.title)")) { controller.stayAwake(c.seconds) }
+                    .environment(\.keyHint, model.keyboard ? KeepAwake.choices.firstIndex { $0.title == c.title }.map { $0 + 1 } : nil)
             }
             if model.awakeUntil != nil {
                 IslandTile(icon: "moon.fill", title: L("Ya puede dormir"), help: L("Dejar que el Mac se duerma como siempre"), tint: .yellow) { KeepAwake.shared.stop(); controller.back() }
@@ -451,6 +462,8 @@ struct ToolButton: View {
                 let left = awakeText(awake, now: t.date)
                 IslandTile(icon: tool.icon, title: left, help: awake == .distantFuture ? L("El Mac no se duerme hasta que lo quites. Pulsa para cambiarlo") : L("El Mac no se duerme durante \(left) más. Pulsa para cambiarlo"), tint: .yellow, run: run)
             }
+        } else if tool == .time, let t = ActiveTimeLog.shared.time, t.on {
+            IslandTile(icon: tool.icon, title: fmtHours(t.today.secs), help: L("Hoy llevas \(fmtHours(t.today.secs)) en el Mac. Ver cómo van los días"), run: run)
         } else {
             let mb = tool == .clean ? CleanEstimate.shared.plan?.safeMB ?? 0 : 0
             IslandTile(icon: tool.icon, title: mb >= 500 ? L("Liberar ") + fmtDisk(mb: mb) : tool.title, help: tool.help, run: run)
@@ -474,8 +487,10 @@ struct SummaryBar: View {
             else { Text(mood.face).font(.system(size: 14)).fixedSize().accessibilityHidden(true) }
             Text(s.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(s.waits ? Color.waits : (s.level == .ok ? .white : s.level.color)).lineLimit(1).minimumScaleFactor(0.85)
             Spacer(minLength: notch)
-            if s.waits, let first = waiting.first {
-                IslandButton(waiting.count == 1 ? L("Ir") : L("Ir a la primera"), tint: .waits, main: true) { controller.visit(first) }.accessibilityLabel("Ir a \(first.label)")
+            if model.page == .ask { EmptyView() } else if let ask = waiting.lazy.compactMap({ AskCenter.shared.pending($0) }).first, s.waits {
+                IslandButton(L("Contestar"), tint: .waits, main: true) { AskCenter.shared.open(ask) }.accessibilityLabel("Contestar a \(ask.session.label)")
+            } else if s.waits, let first = waiting.first {
+                IslandButton(waiting.count == 1 ? L("Ir") : L("Ir a la primera"), tint: .waits, main: true) { controller.visit(first) }.accessibilityLabel("Ir a \(first.label)").shortcutHint(.next)
             } else if let p = s.page {
                 if p != model.page {
                     // with what it would free, once measured; until then, to the page that measures it
@@ -606,6 +621,7 @@ struct IslandTile: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(background ?? .white.opacity(hover ? 0.18 : 0.08), in: .rect(cornerRadius: 12))
+            .overlay(alignment: .topLeading) { KeyHint() }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -622,7 +638,7 @@ struct WidgetView: View {
     @State private var hover = false
     private var live: LiveStats { .shared }
 
-    private struct Reading { var title: String; var value: String; var detail: String; var level = Level.ok; var fraction: Double?; var codex: Bool? }
+    private struct Reading { var title: String; var value: String; var detail: String; var level = Level.ok; var fraction: Double?; var codex: Bool?; var note: String? }
 
     private var reading: Reading {
         switch widget {
@@ -645,9 +661,10 @@ struct WidgetView: View {
             return Reading(title: L("Batería"), value: "\(b.pct)%", detail: b.charging ? L("conectada") : L("en uso"),
                            level: b.pct <= 15 && !b.charging ? .busy : .ok, fraction: Double(b.pct) / 100)
         case .account:
-            guard let a = store.full?.agents.limits?.best else { return Reading(title: L("Cuenta de IA"), value: "–", detail: L("sin datos de límites")) }
-            return Reading(title: store.identity(a.key).name, value: L("\(a.used)% usado"), detail: L("5 h \(a.five)% · semana \(a.week)%"),
-                           level: a.used >= 90 ? .danger : (a.used >= 70 ? .busy : .ok), fraction: Double(a.used) / 100, codex: store.identity(a.key).isCodex)
+            // the one closest to stopping what is open, not the one with most room: that one is on its page
+            guard let l = store.full?.agents.limits, let a = Limits.matters(l.rows(IslandController.shared.model.sessions)) else { return Reading(title: L("Cuenta de IA"), value: "–", detail: L("sin datos de límites")) }
+            let id = store.identity(a.key), open = a.sessions == 1 ? L("1 sesión") : (a.sessions > 1 ? L("\(a.sessions) sesiones") : L("usado"))
+            return Reading(title: id.name, value: "\(a.used)%", detail: a.next?.text() ?? (a.used == 0 ? L("sin usar") : L("sin fecha")), level: a.level, fraction: Double(a.used) / 100, codex: id.isCodex, note: l.age() ?? open)
         case .topApp:
             guard let a = store.apps.first else { return Reading(title: L("Lo que más usa"), value: "–", detail: "") }
             return Reading(title: L("Lo que más usa"), value: friendlyApp(a.app), detail: fmtMem(a.memory_mb))
@@ -657,17 +674,17 @@ struct WidgetView: View {
             let h = Int(ProcessInfo.processInfo.systemUptime / 3600)
             return Reading(title: L("Encendido"), value: h >= 48 ? L("\(h / 24) días") : "\(h) h", detail: h > 72 ? L("reiniciar lo refresca") : "")
         case .active:
-            guard let t = store.full?.active, t.on || t.today.secs > 0 else { return Reading(title: L("Tu tiempo hoy"), value: "–", detail: L("sin datos")) }
+            guard let t = ActiveTimeLog.shared.time ?? store.full?.active, t.on || t.today.secs > 0 else { return Reading(title: L("Tu tiempo hoy"), value: "–", detail: L("sin datos")) }
             return Reading(title: L("Tu tiempo hoy"), value: fmtHours(t.today.secs), detail: t.today.first.map { L("desde las \(fmtTime($0))") } ?? "")
         }
     }
 
     var body: some View {
-        let r = reading, label = "\(r.title): \(r.value), \(r.detail)" + (r.level == .ok ? "" : ", \(r.level.spoken)")
+        let r = reading, label = "\(r.title): \(r.value)\(r.note.map { " " + $0 } ?? ""), \(r.detail)" + (r.level == .ok ? "" : ", \(r.level.spoken)")
         if let open {
             Button(action: open) { card(r).contentShape(Rectangle()) }
                 .buttonStyle(.plain).onHover { hover = $0 }
-                .help(widget == .account ? "\(r.title): tu cuenta de IA con más margen ahora. Ver todas" : "Ver el detalle")
+                .help(widget == .account ? "Ver todas tus cuentas de IA y cuál tiene más margen" : "Ver el detalle")
                 .accessibilityLabel(label)
         } else {
             card(r).accessibilityElement(children: .ignore).accessibilityLabel(label)
@@ -687,7 +704,10 @@ struct WidgetView: View {
                 if r.level != .ok { LevelDot(level: r.level, size: 8) }
                 if open != nil { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(hover ? 0.9 : 0.4)) }
             }
-            Text(r.value).font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(r.value).font(.system(size: 16, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
+                if let n = r.note { Text(n).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.85) }
+            }
             Text(r.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.85)
         }
         .padding(.horizontal, 10).padding(.top, 5).padding(.bottom, 10)
@@ -709,86 +729,3 @@ struct WidgetView: View {
 }
 
 func fmtRate(_ kb: Int) -> String { kb >= 1000 ? String(format: "%.1f MB/s", Double(kb) / 1000) : "\(kb) KB/s" }
-
-// MARK: - Settings
-
-struct IslandSettings: View {
-    @State private var p = IslandPrefs.load()
-    @State private var faces = IslandPrefs.load().faces.joined()
-    @AppStorage("islandBatteryAuto") private var batteryAuto = false
-
-    var body: some View {
-        Group {
-            SwiftUI.Section {
-                Toggle("Mostrar la isla", isOn: $p.enabled)
-                Text("Un panel junto al notch (o arriba, en una pantalla sin notch) con lo que elijas. Pasa el puntero para abrirlo; un clic lo deja fijo.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            if p.enabled {
-                SwiftUI.Section("Perfil") {
-                    IslandPreview(prefs: p)
-                    Picker("Perfil", selection: Binding(get: { p.profile }, set: { p = p.switching(to: $0) })) {
-                        ForEach(IslandProfile.allCases) { Label($0.title, systemImage: $0.icon).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                    HStack {
-                        Text(p.profile.help + L(" Lo que cambies abajo se guarda en este perfil.")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Button("Restablecer") { p = p.restored }.disabled(p == p.restored).help("Dejar el perfil \(p.profile.title) como venía")
-                    }
-                    Toggle("Usar «Batería» al desconectar el cargador", isOn: $batteryAuto)
-                }
-                SwiftUI.Section("Cuándo y dónde") {
-                    Picker("Mostrar", selection: $p.always) { Text("Siempre").tag(true); Text("Solo cuando pase algo").tag(false) }
-                    Picker("Pantalla", selection: $p.screen) { Text("Todas").tag("all"); Text("Solo la que tiene notch").tag("notch"); Text("Solo la principal").tag("main") }
-                    Picker("Abrir", selection: $p.hover) { Text("Al pasar el puntero o con un clic").tag(true); Text("Solo con un clic").tag(false) }
-                    Toggle("También en pantalla completa", isOn: $p.fullscreen)
-                }
-                SwiftUI.Section("Cerrada: arrastra para elegir qué se ve y en qué orden") {
-                    ChipBoard(kind: "wing", names: [L("Izquierda"), L("Derecha")], zones: [p.left, p.right], all: IslandWing.allCases, max: IslandWing.maxPerSide, title: \.title) {
-                        var q = p; q.left = $0[0]; q.right = $0[1]; p = q
-                    }
-                    Picker("Estilo", selection: $p.style) { ForEach(IslandStyle.allCases) { Text($0.title).tag($0) } }
-                    if p.style != .icon {
-                        TextField("Caras (cinco emojis)", text: $faces)
-                            .onChange(of: faces) { _, v in if IslandPrefs.valid(faces: v.map(String.init)) { p.faces = v.map(String.init) } }
-                        Text(IslandPrefs.valid(faces: faces.map(String.init)) ? zip(p.faces, Mood.words).map { $0 + " " + $1 }.joined(separator: " · ")
-                             : L("Escribe cinco emojis seguidos, de «poco usado» a «al límite»."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Text("También puedes pedírselo al asistente: «pon la batería a la izquierda», «usa gatos en vez de caras».")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        Button("Pedírselo") { Router.shared.showChat = true }
-                    }
-                }
-                SwiftUI.Section("Abierta") {
-                    ChipBoard(kind: "widget", names: [L("Tarjetas")], zones: [p.widgets], all: IslandWidget.allCases, max: IslandWidget.maxCount, title: \.title) { p.widgets = $0[0] }
-                }
-                SwiftUI.Section {
-                    ChipBoard(kind: "tool", names: [L("Botones")], zones: [p.tools], all: IslandTool.allCases, max: IslandTool.maxCount, title: \.title) { p.tools = $0[0] }
-                }
-                SwiftUI.Section("Lo que suena") {
-                    Toggle("Mostrar la música o el video que está sonando", isOn: $p.media)
-                    Text("La carátula con la isla cerrada; el título y los controles al abrirla. Vale para Spotify, YouTube en el navegador y otras apps. Se lee en tu Mac: no se guarda ni se envía. Un botón deja la canción o el video de YouTube bajo la isla, en tres tamaños.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                SwiftUI.Section("Avisarme en la isla") {
-                    Toggle("Una sesión de Claude espera mi respuesta", isOn: $p.eventWaiting)
-                    Toggle("Una sesión de Claude termina una tarea larga", isOn: $p.eventFinished)
-                    Toggle("Avisos del Mac (lo crítico llega además como notificación)", isOn: $p.eventAlerts)
-                }
-            }
-        }
-        .onChange(of: p) { old, v in
-            v.save()
-            if old.profile != v.profile || old.faces != v.faces, faces != v.faces.joined() { faces = v.faces.joined() }
-        }
-        // changed from the chat while this is on screen
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)) { _ in
-            let now = IslandPrefs.load()
-            if now != p { p = now; faces = now.faces.joined() }
-        }
-    }
-}

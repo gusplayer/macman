@@ -80,6 +80,7 @@ struct AccountLimit: Decodable {
     let subscriptionType: String?
     let status: String?
     let windows: [String: LimitWindow]?
+    let same_as: String?      // another folder with the same login: one account
 }
 
 struct Limits: Decodable {

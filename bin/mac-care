@@ -144,13 +144,18 @@ sys.stdout.write(t.replace("__ROOT__", html.escape(sys.argv[2])).replace("__HOME
     launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST"
     # nobody will be left to undo a pause: do it before deleting its record
     "$MC_PYTHON" -I "$BIN/guard.py" resume >/dev/null 2>&1
+    hooked=""
     for cfg in "$HOME/.claude" "$HOME"/.claude-*; do
       [ -d "$cfg" ] || continue
       command -v claude >/dev/null && CLAUDE_CONFIG_DIR="$cfg" claude mcp remove mac-care -s user >/dev/null 2>&1
       [ -L "$cfg/skills/mac-care" ] && rm -f "$cfg/skills/mac-care"
+      # answering from the island: only its own hook, in the accounts where the user turned it on
+      [ -f "$cfg/settings.json" ] && { r=$("$MC_PYTHON" -I "$BIN/hooks.py" uninstall --dir "$cfg") || { hooked=1; echo "$cfg/settings.json: $r"; }; }
     done
     [ -L "$HOME/.local/bin/mac-care" ] && rm -f "$HOME/.local/bin/mac-care"
-    rm -rf "$HOME/Library/Application Support/mac-care"
+    data="$HOME/Library/Application Support/mac-care"
+    # a hook that could not be taken out still runs its program: without Macman it says nothing and the terminal asks
+    if [ -n "$hooked" ]; then find "$data" -mindepth 1 -maxdepth 1 ! -name answer -exec rm -rf {} +; else rm -rf "$data"; fi
     rm -f "$HOME/Library/Logs/mac-care.log" "$HOME/Library/Logs/mac-care.err" "$HOME/Library/Logs/mac-care.out"
     T "Macman quitado. Falta borrar la app (arrástrala a la Papelera) o la carpeta del código." "Macman removed. What is left is deleting the app (drag it to the Trash) or the code folder."; echo;;
   watch-remove)

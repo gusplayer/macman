@@ -7,6 +7,10 @@ Macman has no server, no account and no telemetry. What it learns stays in
 
 - Running processes: their command lines and two Claude Code environment variables.
 - Claude Code and Codex transcripts, for token counts, dates and models.
+- The end of an open Claude Code session's transcript, to show in the island what it asks or did. That text is only shown there: it is
+  not saved, logged, sent or put in Notification Center. You can turn it off in Settings → Island.
+- If you turn on answering from the island: the question or permission request that Claude Code passes to its hook. It is not saved or sent.
+- Which app has the microphone open and whether a camera is on, to stay quiet during calls. macOS tells it; Macman does not listen or look.
 - Account details from the Claude and Codex logins: email, organization and plan.
 - Names, sizes and dates in your code folders, databases and Docker.
 - When the keyboard, mouse or trackpad was last used, to measure your time at the Mac: start and end times, never
@@ -33,6 +37,7 @@ names are confidential.
 
 ## Turning things off
 
+- Quiet during calls, the text in notices and answering Claude Code: Settings → Island.
 - AI features can be turned off in the app's settings.
 - Measuring your time: Settings → General → Measure your time at the Mac. What was recorded is in the `activity` folder.
 - `LIMIT_PROBES=0` stops the watchman's background plan checks. The app sets it to 1 unless AI features are

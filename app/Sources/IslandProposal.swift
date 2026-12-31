@@ -10,7 +10,7 @@ extension IslandPrefs {
         ["profile": profile.rawValue, "enabled": enabled, "always_visible": always, "open_on_hover": hover, "in_fullscreen": fullscreen, "screen": screen,
          "left": left.map(\.rawValue), "right": right.map(\.rawValue), "style": style.rawValue, "faces": faces,
          "panel": widgets.map(\.rawValue), "tools": tools.map(\.rawValue),
-         "now_playing": media, "notify_waiting": eventWaiting, "notify_finished": eventFinished, "notify_alerts": eventAlerts]
+         "now_playing": media, "notify_waiting": eventWaiting, "notify_finished": eventFinished, "notify_alerts": eventAlerts, "notify_text": eventText]
     }
 
     /// These settings with the given ones changed; nil if anything in them is not valid.
@@ -40,6 +40,7 @@ extension IslandPrefs {
             case "notify_waiting": guard bool(v, \.eventWaiting) else { return nil }
             case "notify_finished": guard bool(v, \.eventFinished) else { return nil }
             case "notify_alerts": guard bool(v, \.eventAlerts) else { return nil }
+            case "notify_text": guard bool(v, \.eventText) else { return nil }
             case "screen": guard let s = v as? String, ["all", "notch", "main"].contains(s) else { return nil }; p.screen = s
             case "style": guard let s = (v as? String).flatMap(IslandStyle.init) else { return nil }; p.style = s
             case "faces": guard let f = v as? [String], Self.valid(faces: f) else { return nil }; p.faces = f
@@ -85,6 +86,7 @@ extension IslandPrefs {
         if eventWaiting != new.eventWaiting { out.append(L("Avisar cuando una sesión espera: ") + onOff(new.eventWaiting)) }
         if eventFinished != new.eventFinished { out.append(L("Avisar cuando una sesión termina: ") + onOff(new.eventFinished)) }
         if eventAlerts != new.eventAlerts { out.append(L("Avisos del Mac en la isla: ") + onOff(new.eventAlerts)) }
+        if eventText != new.eventText { out.append(L("Enseñar el texto en los avisos: ") + onOff(new.eventText)) }
         return out
     }
 

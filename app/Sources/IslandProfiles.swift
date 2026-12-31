@@ -24,12 +24,12 @@ enum IslandProfile: String, CaseIterable, Identifiable {
         case .coding:
             p.left = [.sessions, .cpu]; p.right = [.memory, .network]
             p.widgets = [.cpu, .memory, .account, .topApp]
-            p.tools = [.ask, .dictate, .scan, .pomodoro, .closeIdle, .awake]
+            p.tools = [.ask, .dictate, .scan, .pomodoro, .time, .closeIdle, .awake]
         case .meeting:
             p.left = []; p.right = [.battery]; p.style = .icon; p.hover = false; p.media = false
             p.widgets = [.battery, .network, .memory, .cpu]
-            p.tools = [.awake, .ask, .power]
-            p.eventWaiting = false; p.eventFinished = false; p.eventAlerts = false
+            p.tools = [.mic, .awake, .ask, .power]
+            p.eventWaiting = false; p.eventFinished = false; p.eventAlerts = false; p.eventText = false
         case .battery:
             p.left = [.battery]; p.right = [.cpu]
             p.widgets = [.battery, .topApp, .cpu, .memory]

@@ -310,8 +310,8 @@ struct GeneralSettings: View {
                 Text("Siempre (solo lo crítico)").tag("0-24")
             }
             .onChange(of: quietHours) { _, v in Prefs.setSetting("QUIET_HOURS", "\"\(v)\"") }
-            Text("En esas horas solo aparece lo que puede bloquear el Mac; lo demás queda en Avisos.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text("En esas horas solo aparece lo que puede bloquear el Mac. Los demás avisos del Mac quedan en Avisos, y tus sesiones de IA no avisan aunque te pregunten algo: solo se ve en la isla.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button("Permitir avisos…") { Prefs.requestNotifications { _ in } }
             if Updates.shared.canCheck {
                 Toggle("Buscar actualizaciones automáticamente", isOn: Binding(get: { Updates.shared.automatic },

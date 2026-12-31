@@ -150,7 +150,7 @@ final class VoiceAssistant {
 }
 
 extension IslandController {
-    static let orderExamples = L("«Pon el modo reunión», «mantén el Mac despierto dos horas», «llévame a» y un proyecto, «dile a» un proyecto «que corra las pruebas», «abre Claude en» un proyecto, «escanea mi Mac» o cualquier pregunta sobre tu Mac.")
+    static let orderExamples = L("«Pon el modo reunión», «mantén el Mac despierto dos horas», «empieza un pomodoro de 40 minutos», «llévame a» y un proyecto, «dile a» un proyecto «que corra las pruebas», «abre Claude en» un proyecto, «escanea mi Mac» o cualquier pregunta sobre tu Mac.")
 
     /// What the user said while holding the order key.
     func order(_ said: String) {
@@ -201,10 +201,15 @@ extension IslandController {
             say(L("Te llevé a **\(s.project)**.") + (same > 1 ? L(" Hay \(same) sesiones de ese proyecto: esta es la más urgente.") : ""), "arrow.right.circle.fill")
         case .waitingSession:
             guard let s = model.ordered.first(where: \.isWaiting) else { return say(L("Ninguna sesión te está esperando.")) }
-            if goTo(s) { say("**\(s.label)**: " + waitText(s.waitingFor), "bubble.left.fill", .blue) }
+            guard goTo(s) else { return say(L("No encuentro la ventana de \(s.label)."), "exclamationmark.triangle.fill", .orange) }
+            say("**\(s.label)**: " + waitText(s.waitingFor), "bubble.left.fill", .blue)
         case .page(let p):
             if !openByVoice(p) { Router.shared.open(p == .sessions ? .agents : (p == .disk ? .space : .performance)) }
         case .section(let s): Router.shared.open(s)
+        case .pomodoro(let o):
+            guard let r = pomodoro(o, heard: said) else { return askAssistant(said) }
+            told = r.text
+            answer(r)
         case .ports:
             Router.shared.exploreTab = .ports
             Router.shared.open(.projects)

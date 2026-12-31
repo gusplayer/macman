@@ -12,6 +12,7 @@ enum VoiceOrder: Equatable {
     case awakeHowLong                          // a time was said and not understood: never guess it
     case session(String), waitingSession       // its id
     case page(IslandPage), section(Section)
+    case pomodoro(PomodoroOrder)
     case ports, scan, clean, closeIdle, closeSession(String)
     case tell([String], String)                // sessions it may be for (none: not said), and the task
     case start(String?, String)                // a new one in a folder
@@ -53,6 +54,8 @@ enum VoiceOrder: Equatable {
             case .seconds(let s): return .awake(s)
             }
         }
+
+        if let p = PomodoroOrder.spanish(t) { return .pomodoro(p) }
 
         // a figure this Mac knows without asking anybody
         if starts("cuant[oa]s?|como|que tal|dime|cual es|estado") {
@@ -115,7 +118,7 @@ enum VoiceOrder: Equatable {
         if has("sesion|la que") && has("esper\\w+|pendiente|pregunt\\w+") { return .waitingSession }
         let places: [(String, VoiceOrder)] = [
             ("puertos?|servidores", .ports), ("memoria|ram", .page(.memory)), ("cpu|procesador", .page(.cpu)), ("disco|espacio", .page(.disk)),
-            ("sesiones", .page(.sessions)), ("perfiles", .page(.profiles)), ("energia", .page(.power)), ("ajustes|configuracion|preferencias", .section(.settings)),
+            ("sesiones", .page(.sessions)), ("perfiles", .page(.profiles)), ("energia", .page(.power)), ("pomodoro", .page(.pomodoro)), ("ajustes|configuracion|preferencias", .section(.settings)),
             ("cuentas|limites", .section(.accounts)), ("proyectos|datos", .section(.projects)), ("proteccion|seguridad", .section(.protection)),
             ("rendimiento", .section(.performance)), ("inicio", .section(.home))]
         for (words, order) in places where bare.split(separator: " ").allSatisfy({ $0.range(of: "^(?:\(words)|abiert[oa]s|\(small))$", options: .regularExpression) != nil }) && has(words) { return order }

@@ -24,11 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // The screens exist from here on.
     func applicationDidFinishLaunching(_ n: Notification) {
         _ = MainWindow.shared
+        IslandController.shared.unseen = { AlertCenter.shared.tell($0) }
         IslandController.shared.start(store: Store.shared)
         DictationStore.shared.start()
+        AskSetup.shared.start()
     }
 
-    func applicationWillTerminate(_ n: Notification) { DictationStore.shared.send(.quit) }
+    func applicationWillTerminate(_ n: Notification) { DictationStore.shared.send(.quit); CallWatch.shared.stop(); AskServer.shared.stop() }
 }
 
 #if !TESTING   // tests/app compiles these sources with its own entry point

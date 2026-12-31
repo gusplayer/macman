@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- **Notices that say something**: what the session asks, which command wants permission, and what it did when it finished. If
+  an error or a usage limit stopped it, the notice is orange and says which, and when it resumes.
+- **Notices you do not miss**: a question comes back after 5 minutes and a permission after one, and when you return to the
+  Mac you get one summary of what happened.
+- **Answer Claude Code from the island**: questions and permissions, with a click. Off by default, one switch per account in
+  Settings → Island. You always see the whole command, and what cannot be shown whole cannot be allowed.
+- **Keyboard**: turn on a shortcut to open the island or go to the session that waits. Off by default.
+- **AI limits**: the account that can stop you, when it runs out and how many sessions depend on it, plus a notice when it has
+  room again.
+- **Fewer interruptions**: during a pomodoro or a call the island keeps what can wait and sums it up at the end.
+- **A complete pomodoro**: your own times, today's count, voice, and it survives restarting the app.
+- **In a call**: the island hides what your sessions wrote and mutes the microphone for the whole Mac with one button.
+- **Settings → Island** in the order they matter.
+- Fixed: a task with a question in the middle, or one that left a command running, did not say when it finished; notices stayed
+  too long and did not show over a full-screen app.
+- **Your time in the island**: a button with today's hours that opens the last days by the hour, with your breaks, and after about
+  three months a square per day, like GitHub's.
+- **True black**: in dark mode the app is as black as the island.
+
 ## 1.2.0 (2026-12-30)
 
 - **Liquid Glass style**: solid cards with rounder corners, capsule buttons, and glass only on what floats, such as the

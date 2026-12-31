@@ -10,7 +10,7 @@ struct LiveSession: Decodable, Equatable, Identifiable {
     let pid: Int
     let sessionId: String
     let cwd: String
-    var status: String?            // idle | busy | waiting
+    var status: String?            // idle | busy | waiting | shell: idle, with a command of its own still running
     var waitingFor: String?
     var statusUpdatedAt: Double?   // milliseconds
     let entrypoint: String?
@@ -22,6 +22,7 @@ struct LiveSession: Decodable, Equatable, Identifiable {
     var parkedJobId: String? = nil // it went on in the background, as the job with this id
     var jobId: String? = nil
     var kind: String? = nil        // interactive | bg | …
+    var logId: String? = nil       // whose transcript goes on, when it is not its own
     var id: String { sessionId }
     var project: String { (cwd as NSString).lastPathComponent }
     var title: String? {
@@ -45,6 +46,7 @@ struct LiveSession: Decodable, Equatable, Identifiable {
             guard let id = s.parkedJobId, let job = jobs[id], job.pid != s.pid, taken.insert(job.pid).inserted else { return s }
             var one = s
             (one.status, one.waitingFor, one.statusUpdatedAt) = (job.status, job.waitingFor, job.statusUpdatedAt)
+            one.logId = job.sessionId
             return one
         }
         return out.filter { !taken.contains($0.pid) }
@@ -59,24 +61,27 @@ enum SessionEvent: Equatable {
 /// What changed between two readings. Pure, so it can be tested without files.
 struct SessionTransitions {
     static let minBusy = 60                       // shorter turns are a conversation, not a task
-    private var busySince: [String: Double] = [:]
+    private var work: [String: (done: Double, since: Double?)] = [:]     // of the task in hand, questions in the middle included
 
     mutating func events(from old: [LiveSession], to new: [LiveSession], now: Double) -> [SessionEvent] {
-        let before = Dictionary(old.map { ($0.sessionId, $0.status) }, uniquingKeysWith: { a, _ in a })
+        let before = Dictionary(old.map { ($0.sessionId, $0) }, uniquingKeysWith: { a, _ in a })
         var out: [SessionEvent] = []
         for s in new {
             let at = (s.statusUpdatedAt ?? now * 1000) / 1000
-            if s.isBusy, busySince[s.sessionId] == nil { busySince[s.sessionId] = at }
-            let started = s.isBusy ? nil : busySince.removeValue(forKey: s.sessionId)
-            guard let was = before[s.sessionId], was != s.status else { continue }   // new sessions say nothing
+            var w = work[s.sessionId] ?? (0, nil)
+            if s.isBusy { if w.since == nil { w.since = at } } else if let since = w.since { w = (w.done + max(0, at - since), nil) }
+            work[s.sessionId] = s.isBusy || s.isWaiting ? w : nil           // a question does not end the task
+            guard let was = before[s.sessionId] else { continue }          // new sessions say nothing
+            // answered and asking again between two readings: the same word, another question
+            guard was.status != s.status || (s.isWaiting && was.statusUpdatedAt != s.statusUpdatedAt) else { continue }
             if s.isWaiting {
                 out.append(.needsInput(s))
-            } else if s.status == "idle", let started, at - started >= Double(Self.minBusy) {
-                out.append(.finished(s, busySeconds: Int(at - started)))
+            } else if s.status == "idle" || s.status == "shell", was.isBusy, w.done >= Double(Self.minBusy) {      // from a question straight to idle: the user dismissed it
+                out.append(.finished(s, busySeconds: Int(w.done)))
             }
         }
         let alive = Set(new.map(\.sessionId))
-        busySince = busySince.filter { alive.contains($0.key) }
+        work = work.filter { alive.contains($0.key) }
         return out
     }
 }
@@ -121,6 +126,9 @@ final class SessionWatch: ObservableObject {
         watch = FolderWatch(paths) { MainActor.assumeIsolated { SessionWatch.shared.reload(announce: true) } }
     }
 
+    /// Without waiting for the files to say they changed.
+    func refresh() { reload(announce: true) }
+
     private func reload(announce: Bool) {
         var now: [LiveSession] = []
         for (dir, account) in Self.folders() {
@@ -133,11 +141,19 @@ final class SessionWatch: ObservableObject {
                 now.append(s)
             }
         }
-        now = LiveSession.merged(now.sorted { $0.pid < $1.pid })
+        take(LiveSession.merged(now.sorted { $0.pid < $1.pid }), announce: announce)
+    }
+
+    private func take(_ now: [LiveSession], announce: Bool) {
         let events = transitions.events(from: sessions, to: now, now: Date().timeIntervalSince1970)
         if now != sessions { sessions = now }
         if announce { events.forEach(onEvent) }
     }
+
+    #if TESTING
+    /// The sessions of a test, and no longer the ones of this Mac.
+    func pretend(_ now: [LiveSession], announce: Bool = true) { watch = nil; timer?.invalidate(); take(now, announce: announce) }
+    #endif
 }
 
 /// FSEvents on a few folders, delivered on the main queue.

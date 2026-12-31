@@ -28,7 +28,7 @@ nearly full disk plus memory pressure made one Mac reboot itself 10 times in two
 | **Space** | What uses the disk by kind, and how to free each part. Safe cleanup only touches files that rebuild themselves; installers and dependencies go to a 7-day quarantine |
 | **Projects and data** | Repos, git worktrees, local databases, Docker and open ports, sorted by when you last used them |
 | **Protection** | macOS protections, broken or unsigned launch items, ports open to the network, `.env` files committed to git, SSH keys, MCP servers with plain-text credentials |
-| **Island** | An optional bar around the notch with live gauges, your AI sessions and quick tools |
+| **Island** | An optional bar around the notch with live gauges, your AI sessions, a pomodoro and quick tools. If you turn it on, answer Claude Code's questions and permissions from there |
 | **Dictation** | Hold a key and speak: the text appears where the cursor is. Transcribed on the Mac |
 | **Assistant** | Ask "why is my Mac slow?" on any screen. It answers with real data through the MCP tools, using the `claude` or `codex` login you already have. No API keys |
 | **MCP server** | 22 tools so any agent can query the Mac: health, sessions, spend, disk, security, history |

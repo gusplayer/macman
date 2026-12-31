@@ -476,9 +476,9 @@ ISLAND = {
     "faces": {"type": "array", "items": {"type": "string"}, "minItems": 5, "maxItems": 5,
               "description": "five single emoji: little used, fine, very used, worrying, at the limit. Any theme (animals, hearts, weather…)"},
     "panel": _list(["memory", "cpu", "disk", "swap", "network", "battery", "account", "topApp", "spend", "uptime", "active"], 4,
-                   "figures of the open island, in order. account = AI account with most room left, topApp = app using most memory, spend = AI spend in 5 h, active = the user's time at the Mac today"),
-    "tools": _list(["scan", "dictate", "ask", "awake", "pomodoro", "clean", "closeIdle", "power"], 7,
-                   "buttons of the open island, in order. scan = look for what to improve on this Mac, awake = keep the Mac awake for a while, pomodoro = work timer with breaks, closeIdle = close sleeping AI sessions, power = sleep/restart/shut down"),
+                   "figures of the open island, in order. account = the fullest AI account among those with sessions open, topApp = app using most memory, spend = AI spend in 5 h, active = the user's time at the Mac today"),
+    "tools": _list(["scan", "dictate", "ask", "awake", "pomodoro", "time", "clean", "closeIdle", "power", "mic"], 8,
+                   "buttons of the open island, in order. scan = look for what to improve on this Mac, awake = keep the Mac awake for a while, pomodoro = work timer with breaks, time = the user's time at the Mac: today, and the last days by the hour with their breaks, closeIdle = close sleeping AI sessions, power = sleep/restart/shut down, mic = mute the microphone during a call (it only shows then)"),
     "screen": {"type": "string", "enum": ["all", "notch", "main"], "description": "displays that show it"},
     "always_visible": {"type": "boolean", "description": "false: only when something happens"},
     "open_on_hover": {"type": "boolean", "description": "false: only a click opens it"},
@@ -487,6 +487,7 @@ ISLAND = {
     "notify_waiting": {"type": "boolean", "description": "tell when an AI session waits for the user"},
     "notify_finished": {"type": "boolean", "description": "tell when an AI session ends a long task"},
     "notify_alerts": {"type": "boolean", "description": "show the Mac's warnings in the island"},
+    "notify_text": {"type": "boolean", "description": "quote on the island what a session asks and what it did; false when others can see the screen"},
 }
 
 

@@ -1,5 +1,4 @@
 import AppKit
-import Security
 
 // "Macman Dictado": the only part of Macman that holds the Microphone and Accessibility
 // permissions. It is a separate app on purpose: child processes inherit those permissions, and
@@ -52,26 +51,7 @@ enum Peer {
 
     /// The process at the other end is Macman, signed by the same team as this helper. An ad-hoc
     /// build has no team: there only the identifier can be compared.
-    static func isMacCare(_ fd: Int32) -> Bool {
-        var token = audit_token_t()
-        var size = socklen_t(MemoryLayout<audit_token_t>.size)
-        guard getsockopt(fd, 0 /* SOL_LOCAL */, 0x006 /* LOCAL_PEERTOKEN */, &token, &size) == 0 else { return false }
-        let data = withUnsafeBytes(of: &token) { Data($0) }
-        var code: SecCode?
-        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: data] as CFDictionary, [], &code) == errSecSuccess, let code else { return false }
-        var rule = "identifier \"\(mainID)\""
-        if let team = ownTeam() { rule += " and anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"" }
-        var req: SecRequirement?
-        guard SecRequirementCreateWithString(rule as CFString, [], &req) == errSecSuccess, let req else { return false }
-        return SecCodeCheckValidity(code, [], req) == errSecSuccess
-    }
-
-    private static func ownTeam() -> String? {
-        var me: SecCode?, still: SecStaticCode?, info: CFDictionary?
-        guard SecCodeCopySelf([], &me) == errSecSuccess, let me, SecCodeCopyStaticCode(me, [], &still) == errSecSuccess, let still,
-              SecCodeCopySigningInformation(still, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else { return nil }
-        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
-    }
+    static func isMacCare(_ fd: Int32) -> Bool { PeerCode(socket: fd)?.matches(mainID, team: PeerCode.own.team) ?? false }
 }
 
 @MainActor

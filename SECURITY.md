@@ -13,7 +13,8 @@ Only the latest version on `main` gets fixes.
 
 It runs with your user's permissions and never uses `sudo`. It reads the process list, AI session
 transcripts, project folders and configuration files. After you confirm, it can stop your processes
-and delete files that rebuild themselves.
+and delete files that rebuild themselves. If you turn on answering from the island, it adds one hook to Claude Code's `settings.json`,
+with a backup beside it.
 
 ## What protects you
 
@@ -22,6 +23,8 @@ and delete files that rebuild themselves.
 | Deleting the wrong thing | `safe_rm` only accepts absolute paths at least three levels inside your home folder, or inside Homebrew, plus Gradle's cache. It rejects `..` and respects your exclusions |
 | An AI model confirming its own action | MCP actions return a one-time `confirm_token`, tied to that exact action, that expires in 10 minutes. The app's assistant is not allowed to use those tools at all |
 | Commands hidden in a folder or process name | Outside text is passed as arguments and never becomes shell code |
+| Approving something you did not read | Answering Claude Code from the island is off by default. A click approves one request, once, and only if the whole command is visible and has no hidden or lookalike characters. The voice, the assistant and MCP cannot approve anything |
+| Another program answering Claude Code | The hook and the app check each other's code signature over a socket only you can open. The app can only say allow, deny or which options, never a different command |
 | Hostile repositories | Unattended `git` calls turn off hooks and `fsmonitor` |
 | Credentials in tool results | Values that look like credentials are masked before an MCP tool returns them. The security audit reports names, never values |
 | Microphone and Accessibility access | Only the separate dictation helper asks for them, so the assistant and the engine never inherit them |

@@ -3,7 +3,8 @@ import SwiftUI
 import UserNotifications
 
 /// What a bug report needs, copied by hand: Macman sends nothing by itself. In English, because it is
-/// for the project's issues. No names of projects, accounts or processes; the home folder is "~".
+/// for the project's issues. No names of projects, accounts or processes (only of the app that has the microphone
+/// open, to tell why it is or is not a call); the home folder is "~".
 enum Diagnostics {
     static func report() async -> String {
         let alerts = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
@@ -29,6 +30,7 @@ enum Diagnostics {
             "watchman: \(state)",
             "notifications: \([.authorized: "on", .denied: "off", .notDetermined: "not asked"][alerts] ?? "partial"), full disk access: \(DiskAccess.granted ? "on" : "off")",
             "island: \(d.bool(forKey: "islandEnabled") ? "on" : "off"), dictation: \(DictationStore.isOn(d) ? "on" : "off"), AI: \(d.string(forKey: "aiMode") ?? "auto")",
+            SensorWatch.diagnosis(),
             "", "Watchman errors (last lines):", tail(NSHomeDirectory() + "/Library/Logs/mac-care.err"),
         ]
         return clean(lines.joined(separator: "\n"))

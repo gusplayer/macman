@@ -11,14 +11,23 @@ at both sides of it; on other displays it is a small pill.
 | State | When | What it shows |
 |---|---|---|
 | Closed | Always, or only when something happens | Up to three gauges on each side |
-| Notice | A session needs you or finished, or the Mac has a warning | What happened, and a button |
+| Notice | A session needs you or finished, or the Mac has a warning | What it asks or did, and a button |
 | Open | You hover or click | Gauges, sessions, tools and the most useful next step |
 | Dictating | While you speak | The words as they are recognized |
 
 - Gauges, tools, order and faces can be changed, by dragging or by asking the assistant.
 - Profiles (normal, coding, meeting, battery) each remember their own settings.
 - **Pomodoro**: a work timer with breaks (25 + 5, 50 + 10 or 15 + 3 minutes, and a longer break every four). The closed
-  island shows the minutes left. Breaks start by themselves; the next stretch of work waits for a click. It ends if you quit Macman.
+  island shows the minutes left. Breaks start by themselves; the next stretch of work waits for a click. You can set your own
+  times, see how many you finished today and run it by voice.
+- **Quiet**: during a pomodoro's work time or a call, finished sessions and ordinary warnings wait, and one notice sums them
+  up afterwards. Sessions that need you and critical alerts always come through.
+- **Calls**: when an app keeps the microphone open for more than 3 seconds, the island marks it, hides what your sessions wrote
+  and offers a button that mutes the microphone for the whole Mac. Macman never opens the microphone for this. It unmutes
+  what it muted when the call ends or when you quit.
+- **Your time**: the button shows how long you have been at the Mac today and opens the last 7 days by the hour: green
+  while you used it, gray for breaks (over 5 minutes without touching anything). Hover for the exact times. After about three
+  months it becomes a square per day: the greener, the longer (under 2 h, 4 h, 6 h, and more).
 - While something plays (Spotify, a YouTube tab, most players), it shows the cover, and when open the title
   and controls. Turn it off in Settings → Island → What is playing. It relies on a private macOS interface, so a
   future version of macOS may stop it from working.
@@ -30,8 +39,29 @@ at both sides of it; on other displays it is a small pill.
 - Clicking a session goes to its exact tab in Warp, Terminal and iTerm, and to the project's window in VS Code, Cursor,
   Windsurf and VSCodium. macOS asks once before Macman can control Terminal or iTerm. Anywhere else it brings the app to the front.
 - Sessions in Claude Code's own panel inside VS Code or Cursor are listed too.
+- Notices show the question and its options, the command that needs permission, or what Claude says it did. A session stopped by an
+  error is orange and says why. An unanswered question is repeated after 5 minutes and when you come back to the Mac.
+  To hide the text: Settings → Island → Show the text in notices.
+- **AI limits**: the account card shows the fullest account among those with sessions open, when it runs out or resets, and how
+  many sessions depend on it. Press it to see all your accounts. Macman tells you when an account that was nearly full has room again.
+- **Keyboard**: turn on a shortcut in Settings → Island to open the island (⌃⌥⌘I) or go to the next session that waits (⌃⌥⌘J).
+  Inside, the arrows and Return pick a session, numbers press the buttons, and Escape closes it.
 - Closing an app, restarting and shutting down need a second click.
-- The island never takes keyboard focus.
+- The island never takes keyboard focus, unless you open it with its shortcut.
+
+### Answer Claude Code from the island
+
+Off by default. In Settings → Island, turn it on for each Claude account. Questions and permission requests then
+appear as a card you answer with a click, and the terminal keeps asking the same thing: answer in either place.
+
+- It adds one `PermissionRequest` hook to that account's `settings.json`. Settings shows the exact text, and turning it off removes only that.
+- Only clicks answer: never the voice, never several at once, and there is no "always allow". If you opened the island with its
+  shortcut, numbers and Return also answer a question, but never a permission.
+- You can only allow what you can see whole. If a command is too long, or has hidden or lookalike characters, you can deny it or
+  go to the terminal.
+- If Macman is closed or anything fails, Claude Code asks in the terminal as usual.
+- Plans, option previews, free text, MCP tools and Codex are still answered in the terminal.
+- If you have other permission hooks, Claude Code waits for all of them.
 
 ## Dictation
 
