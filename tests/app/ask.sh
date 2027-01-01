@@ -11,7 +11,7 @@ WORK="${2:-$(mktemp -d)}"
 mkdir -p "$WORK"
 xcrun swiftc -swift-version 5 -j "$(sysctl -n hw.ncpu)" -D TESTING -target "$(uname -m)-apple-macos14.0" -F "$ROOT/vendor/sparkle" -framework Sparkle \
   -Xlinker -rpath -Xlinker "$ROOT/vendor/sparkle" -o "$WORK/tests" \
-  "$ROOT"/app/Shared/*.swift "$ROOT"/app/Sources/*.swift "$ROOT"/app/Dictation/{Controller,Engine,KeyMonitor,TextInserter}.swift "$ROOT"/tests/app/{main,english}.swift
+  "$ROOT"/app/Shared/*.swift "$ROOT"/app/Sources/*.swift "$ROOT"/app/Dictation/{Controller,Engine,KeyMonitor,TextInserter}.swift "$ROOT"/tests/app/*.swift
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -Osize -wmo -o "$WORK/macman-answer" "$ROOT"/app/Shared/*.swift "$ROOT"/app/Answer/*.swift
 # signed as app/build.sh does: with the developer's certificate when there is one
 ID="${MC_LOCAL_SIGN:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development/{print $2}' | sort | head -1)}"

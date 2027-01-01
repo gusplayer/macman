@@ -21,6 +21,20 @@ export PYTHONDONTWRITEBYTECODE=1   # never write __pycache__ (inside the app it 
 
 source "$BIN/lang.sh"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+PANEL="io.github.gusplayer.mac-care.panel"      # off until `mac-care panel on`
+PANEL_PLIST="$HOME/Library/LaunchAgents/$PANEL.plist"
+
+# agent_on <label> <plist>: writes the LaunchAgent from its template and (re)starts it
+agent_on() {
+  mkdir -p "$(dirname "$2")"
+  # paths are XML-escaped (a folder can be called "R&D")
+  "$MC_PYTHON" -I -c 'import sys, html; t = open(sys.argv[1]).read()
+sys.stdout.write(t.replace("__ROOT__", html.escape(sys.argv[2])).replace("__HOME__", html.escape(sys.argv[3])))' \
+    "$ROOT/launchd/$1.plist" "$ROOT" "$HOME" > "$2"
+  launchctl bootout "gui/$(id -u)/$1" 2>/dev/null
+  launchctl bootstrap "gui/$(id -u)" "$2"
+}
+agent_off() { launchctl bootout "gui/$(id -u)/$1" 2>/dev/null; rm -f "$2"; }
 
 usage() {
   if [ "$MC_LANG" = en ]; then cat <<EOF
@@ -47,6 +61,9 @@ mac-care — take care of the Mac with AI
   mac-care report               the last Smart Care report
   mac-care quarantine [restore <batch>|purge [<batch>]]   what was moved instead of deleted (7 days)
   mac-care advise               recommendations to optimize (current state + history)
+  mac-care panel [on|off]       this Mac's summary on your phone or another computer (off by default; it only looks)
+  mac-care panel pair | devices | forget <n|all> | names [alias|real] | alias [<name> <alias>]
+  mac-care summary              that summary, in JSON: what the panel lets out and nothing else
   mac-care mcp                  MCP server (stdio) so any agent can ask the watchman
   mac-care mcp-install          registers it in Claude Code, for every account (~/.claude, ~/.claude-*)
   mac-care scan [health|disk]   read-only report
@@ -85,6 +102,9 @@ mac-care — cuidado del Mac con IA (reemplazo de CleanMyMac)
   mac-care report               último informe de Smart Care
   mac-care quarantine [restore <lote>|purge [<lote>]]   lo que se movió en vez de borrarse (7 días)
   mac-care advise               recomendaciones para optimizar (estado actual + historial)
+  mac-care panel [on|off]       el resumen de este Mac en tu teléfono u otra computadora (apagado de fábrica; solo mira)
+  mac-care panel pair | devices | forget <n|all> | names [alias|real] | alias [<nombre> <alias>]
+  mac-care summary              ese resumen, en JSON: lo que el panel deja salir y nada más
   mac-care mcp                  servidor MCP (stdio) para que cualquier agente consulte al vigilante
   mac-care mcp-install          lo registra en Claude Code, en todas las cuentas (~/.claude, ~/.claude-*)
   mac-care scan [health|disk]   informe de solo lectura
@@ -118,6 +138,25 @@ case "$1" in
   report) shift; exec "$MC_PYTHON" -I "$BIN/care.py" latest "$@";;
   quarantine) shift; exec "$MC_PYTHON" -I "$BIN/quarantine.py" "${@:-list}";;
   advise) shift; exec "$MC_PYTHON" -I "$BIN/advice.py" "$@";;
+  summary) exec "$MC_PYTHON" -I "$BIN/summary.py";;
+  panel)
+    shift
+    case "$1" in
+      on)
+        agent_on "$PANEL" "$PANEL_PLIST" && "$MC_PYTHON" -I "$BIN/panel.py" ready \
+          || { agent_off "$PANEL" "$PANEL_PLIST"; T "El panel no pudo arrancar y queda apagado. ¿Usa otro programa el puerto 47615?" "The panel could not start and stays off. Is another program using port 47615?"; echo; exit 1; }
+        T "Panel encendido. Solo mira: desde él no se puede cambiar nada en este Mac." "Panel on. It only looks: nothing on this Mac can be changed from it."; echo; echo
+        exec "$MC_PYTHON" -I "$BIN/panel.py" pair;;
+      off)
+        agent_off "$PANEL" "$PANEL_PLIST"
+        T "Panel apagado: ningún dispositivo puede ver este Mac." "Panel off: no device can see this Mac."; echo
+        command -v tailscale >/dev/null && { T "Si lo publicaste con Tailscale, quítalo también: tailscale serve --https=443 off" "If you published it with Tailscale, take that down too: tailscale serve --https=443 off"; echo; }
+        exit 0;;
+      "")
+        if [ -f "$PANEL_PLIST" ]; then T "Panel encendido. Dispositivos conectados:" "Panel on. Connected devices:"; echo; exec "$MC_PYTHON" -I "$BIN/panel.py" devices; fi
+        T "Panel apagado. Enciéndelo con: mac-care panel on" "Panel off. Turn it on with: mac-care panel on"; echo;;
+      *) exec "$MC_PYTHON" -I "$BIN/panel.py" "$@";;
+    esac;;
   mcp) exec "$MC_PYTHON" -I "$BIN/mcp_server.py";;
   mcp-install)
     for cfg in "$HOME/.claude" "$HOME"/.claude-*; do
@@ -131,17 +170,12 @@ case "$1" in
   uninstall) shift; exec "$BIN/uninstall-app.sh" "$@";;
   watch) exec "$BIN/watch.sh";;
   watch-install)
-    mkdir -p "$(dirname "$PLIST")"
-    # paths are XML-escaped (a folder can be called "R&D")
-    "$MC_PYTHON" -I -c 'import sys, html; t = open(sys.argv[1]).read()
-sys.stdout.write(t.replace("__ROOT__", html.escape(sys.argv[2])).replace("__HOME__", html.escape(sys.argv[3])))' \
-      "$ROOT/launchd/$LABEL.plist" "$ROOT" "$HOME" > "$PLIST"
-    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null
-    launchctl bootstrap "gui/$(id -u)" "$PLIST" && echo "$(T "vigilante instalado" "watchman installed") ($PLIST)";;
+    agent_on "$LABEL" "$PLIST" && echo "$(T "vigilante instalado" "watchman installed") ($PLIST)";;
   uninstall-self)
     # everything Macman added outside its own folder; the app then moves itself to the Trash
     [ "$2" = "--yes" ] || { T "Quita el vigilante, el registro MCP, la skill, los datos, la cuarentena y los logs de Macman." "Removes the watchman, the MCP registration, the skill, the data, the quarantine and the logs of Macman."; echo; echo "$(T "Confirma con" "Confirm with"): mac-care uninstall-self --yes"; exit 0; }
-    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST"
+    agent_off "$LABEL" "$PLIST"
+    agent_off "$PANEL" "$PANEL_PLIST"
     # nobody will be left to undo a pause: do it before deleting its record
     "$MC_PYTHON" -I "$BIN/guard.py" resume >/dev/null 2>&1
     hooked=""
@@ -159,7 +193,7 @@ sys.stdout.write(t.replace("__ROOT__", html.escape(sys.argv[2])).replace("__HOME
     rm -f "$HOME/Library/Logs/mac-care.log" "$HOME/Library/Logs/mac-care.err" "$HOME/Library/Logs/mac-care.out"
     T "Macman quitado. Falta borrar la app (arrástrala a la Papelera) o la carpeta del código." "Macman removed. What is left is deleting the app (drag it to the Trash) or the code folder."; echo;;
   watch-remove)
-    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null; rm -f "$PLIST"
+    agent_off "$LABEL" "$PLIST"
     "$MC_PYTHON" -I "$BIN/guard.py" resume >/dev/null 2>&1   # nobody will be left to undo a pause
     T "vigilante quitado" "watchman removed"; echo;;
   resume) exec "$MC_PYTHON" -I "$BIN/guard.py" resume;;

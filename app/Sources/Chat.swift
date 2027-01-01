@@ -79,6 +79,7 @@ final class ChatStore: ObservableObject {
     @Published var account = "personal"
     @Published var model = "sonnet"
     @Published var lastLimits: [String: LimitWindow] = [:]
+    @Published private(set) var step: String?      // what it is looking at right now, until it writes
 
     private var process: Process?
     private var sessionIds: [String: String] = [:]   // per account
@@ -172,6 +173,7 @@ final class ChatStore: ObservableObject {
         messages.append(ChatMessage(role: .user, text: shown))
         let text = context.map { L("[El usuario está viendo la sección «\($0)» de Macman.]\n") + shown } ?? note.map { "[\($0)]\n" + shown } ?? shown
         running = true
+        step = nil
         unknown = nil
         runId += 1
         let run = runId
@@ -306,6 +308,7 @@ final class ChatStore: ObservableObject {
     private func appendText(_ s: String) {
         guard let i = messages.indices.last, messages[i].role == .assistant else { return }
         messages[i].text += s
+        if step != nil { step = nil }
     }
 
     func proposal(of id: UUID) -> Binding<IslandProposal>? {
@@ -323,6 +326,7 @@ final class ChatStore: ObservableObject {
             if let p = SessionProposal(args, open: IslandController.shared.model.sessions) { messages[i].sessions = p } else { unknown = args }
         }
         messages[i].tools.append(toolLabels[name] ?? name)
+        step = toolLabels[name] ?? name
         if !messages[i].text.isEmpty, !messages[i].text.hasSuffix("\n\n") { messages[i].text += "\n\n" }
     }
 
@@ -424,7 +428,8 @@ struct ChatView: View {
     @EnvironmentObject var auth: AccountsStore
     @ObservedObject private var router = Router.shared
     @State private var input = ""
-    @State private var useContext = true
+    @AppStorage("chatSeesScreen") private var useContext = true
+    @FocusState private var typing: Bool
 
     var section: Section { router.section ?? .home }
     var limits: [String: AccountLimit] { store.full?.agents.limits?.accounts ?? [:] }
@@ -452,63 +457,54 @@ struct ChatView: View {
         chat.adopt(VoiceAssistant.shared.chat)
     }
 
+    private var empty: Bool { chat.messages.isEmpty }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if chat.previous != nil {
-                        Button { chat.restorePrevious() } label: { Label("Volver a la conversación anterior", systemImage: "arrow.uturn.backward") }.buttonStyle(.link)
+                VStack(alignment: .leading, spacing: DS.Space.xl) {
+                    ForEach(chat.messages) { m in
+                        bubble(m).id(m.id).transition(.move(edge: .bottom).combined(with: .opacity))
                     }
-                    if chat.messages.isEmpty { emptyState }
-                    ForEach(chat.messages) { m in bubble(m).id(m.id) }
-                    if chat.running {
-                        HStack { ProgressView().controlSize(.small); Text("Pensando…").foregroundStyle(.secondary) }.id("typing")
-                    }
+                    if chat.running, chat.step != nil || chat.messages.last?.text.isEmpty != false || chat.messages.last?.role == .user { working }
+                    Color.clear.frame(height: 1).id("end")
                 }
-                .padding(14)
+                .padding(.horizontal, DS.Space.l).padding(.top, DS.Space.m)
+                .animation(.snappy, value: chat.messages.count)
             }
+            // not in the bar: what a bar holds counts for the height of the window
+            .overlay(alignment: .bottomLeading) { if empty { start.transition(.opacity) } }
             .floatingBar(.top) { VStack(spacing: 0) { header; signedOutBanner } }
             .floatingBar(.bottom) { inputBar }
-            .onChange(of: chat.messages.count) { _, _ in proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
-            .onChange(of: chat.messages.last?.text) { _, _ in proxy.scrollTo(chat.messages.last?.id, anchor: .bottom) }
+            .onChange(of: chat.messages.count) { _, _ in withAnimation(.snappy) { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: chat.messages.last?.text) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
         }
         .onAppear {
             if !ready(chat.account) || limits[chat.account] == nil, let b = bestAccount { choose(b) }
             askPending()
             adoptVoice()
+            if router.focusChat { router.focusChat = false; typing = true }
         }
         .onChange(of: router.adoptVoice) { _, _ in adoptVoice() }
         .onChange(of: router.pendingQuestion) { _, _ in askPending() }
     }
 
-    private var header: some View {
-        let id = store.identity(chat.account)
-        return HStack(spacing: DS.Space.s) {
-            Text("Asistente").font(.headline).lineLimit(1)
-            Spacer(minLength: DS.Space.xs)
-            // outside the Menu label: macOS turns that label into a pop-up button that drops the
-            // frame, so the logo showed at its full size
-            AccountAvatar(id: id, size: 16)
-            Menu {
-                ForEach(accounts, id: \.self) { a in
-                    Button(accountLabel(a)) { choose(a) }
+    /// Only with a conversation: an empty chat has nothing to name or to start again.
+    @ViewBuilder private var header: some View {
+        if !empty || chat.previous != nil {
+            HStack(spacing: DS.Space.m) {
+                if chat.previous != nil {
+                    Button { chat.restorePrevious() } label: { Label("Volver a la conversación anterior", systemImage: "arrow.uturn.backward") }
                 }
-            } label: {
-                Text(id.name).lineLimit(1)
+                Spacer(minLength: 0)
+                if !empty {
+                    Button { withAnimation(.snappy) { chat.newConversation() }; typing = true } label: { Label("Nueva conversación", systemImage: "square.and.pencil") }
+                        .labelStyle(.iconOnly).help("Nueva conversación")
+                }
             }
-            .menuStyle(.borderlessButton).fixedSize().help("Cuenta que responde")
-            Menu {
-                Button("Rápido (gasta menos)") { chat.model = "haiku" }
-                Button("Equilibrado") { chat.model = "sonnet" }
-                Button("Potente") { chat.model = "opus" }
-            } label: {
-                Text(["haiku": L("Rápido"), "sonnet": L("Equilibrado"), "opus": L("Potente")][chat.model] ?? chat.model)
-            }
-            .menuStyle(.borderlessButton).fixedSize().help("Modelo")
-            Button { chat.newConversation() } label: { Image(systemName: "square.and.pencil") }
-                .buttonStyle(.borderless).help("Nueva conversación")
+            .buttonStyle(.borderless).foregroundStyle(.secondary)
+            .padding(.horizontal, DS.Space.l).padding(.vertical, DS.Space.s)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 
     private func accountLabel(_ a: String) -> String {
@@ -545,20 +541,42 @@ struct ChatView: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Pregúntame sobre tu Mac").font(.title3.weight(.semibold))
-            Text("Respondo con datos reales de este Mac y puedo ayudarte a liberar espacio, cerrar lo que sobra, entender qué pasa o personalizar la isla. Uso tu propia suscripción (\(store.identity(chat.account).name)).")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text("Sobre \(section.title)").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 4)
-            ForEach(section.suggestions, id: \.self) { s in
-                Button { if ready(chat.account) { chat.send(s, context: section.title) } } label: {
-                    Text(s).frame(maxWidth: .infinity, alignment: .leading).padding(DS.Space.m)
-                        .surface(DS.Radius.row)
-                }
-                .buttonStyle(.plain)
-            }
+    /// What to ask, next to where it is typed. On the home screen, what is happening goes first.
+    private var suggestions: [String] {
+        guard section == .home else { return section.suggestions }
+        var now: [String] = []
+        if let h = store.health {
+            if h.diskLevel > .ok { now.append(L("¿Qué puedo borrar sin riesgo?")) }
+            if h.memoryLevel > .ok { now.append(L("¿Qué está consumiendo más ahora?")) }
         }
+        if store.full?.agents.sessions.contains(where: \.isCloseable) == true { now.append(L("¿Qué sesiones puedo cerrar?")) }
+        return Array((now + section.suggestions).prefix(3))
+    }
+
+    private var start: some View {
+        VStack(alignment: .leading, spacing: DS.Space.s) {
+            Text("¿Qué quieres saber?").font(.title2.weight(.semibold))
+            Text("Respondo con datos reales de este Mac, con tu cuenta \(store.identity(chat.account).name).")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: DS.Space.s) {
+                ForEach(suggestions, id: \.self) { s in
+                    Suggestion(text: s) { if ready(chat.account) { chat.send(s, context: section.title) } }
+                }
+            }
+            .padding(.top, DS.Space.s)
+            .id(section).transition(.opacity)
+        }
+        .animation(.easeOut(duration: 0.2), value: section)
+        .padding(.horizontal, DS.Space.l).padding(.bottom, DS.Space.xs)
+    }
+
+    /// The step it is on, with a light going over it while it works.
+    private var working: some View {
+        let t = chat.step ?? L("pensando")
+        return Text(t.prefix(1).uppercased() + t.dropFirst() + "…").foregroundStyle(.secondary)
+            .sweeping(true, strength: 0.9)
+            .id(t).transition(.opacity)
+            .animation(.easeOut(duration: 0.2), value: t)
     }
 
     @ViewBuilder private func bubble(_ m: ChatMessage) -> some View {
@@ -566,26 +584,15 @@ struct ChatView: View {
         case .user:
             HStack {
                 Spacer(minLength: 40)
-                Text(m.text).padding(.horizontal, DS.Space.m).padding(.vertical, 10).background(Color.accentColor.opacity(0.16), in: .rect(cornerRadius: DS.Radius.card)).textSelection(.enabled)
+                Text(m.text).padding(.horizontal, 14).padding(.vertical, 9).background(Color.accentColor.opacity(0.22), in: .rect(cornerRadius: DS.Radius.card, style: .continuous)).textSelection(.enabled)
             }
         case .assistant:
-            if !m.text.isEmpty || !m.tools.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    if !m.tools.isEmpty {
-                        DisclosureGroup("Consultó \(Set(m.tools).count) \(Set(m.tools).count == 1 ? L("fuente") : L("fuentes"))") {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(Array(Set(m.tools)).sorted(), id: \.self) { t in
-                                    Label(t, systemImage: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if !m.text.isEmpty {
-                        Text(inlineMarkdown(m.text)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    }
+            if !m.text.isEmpty || m.proposal != nil || m.sessions != nil {
+                VStack(alignment: .leading, spacing: DS.Space.m) {
+                    if !m.text.isEmpty { AnswerText(text: m.text).equatable() }
                     if let p = chat.proposal(of: m.id) { ProposalCard(proposal: p) }
                     if let p = m.sessions { SessionCard(proposal: p) }
+                    if !m.text.isEmpty, !(chat.running && m.id == chat.messages.last?.id) { AnswerFooter(text: m.text, sources: Set(m.tools).sorted()) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -600,35 +607,54 @@ struct ChatView: View {
         }
     }
 
-    private var inputBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if useContext {
-                HStack(spacing: 4) {
-                    Image(systemName: section.icon)
-                    Text("Viendo: \(section.title)")
-                    Button { useContext = false } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+    private static let models: [(id: String, name: String, menu: String)] =
+        [("haiku", L("Rápido"), L("Rápido (gasta menos)")), ("sonnet", L("Equilibrado"), L("Equilibrado")), ("opus", L("Potente"), L("Potente"))]
+
+    /// Who answers and how, in one menu.
+    private var options: some View {
+        HStack(spacing: 6) {
+            // outside the Menu label: macOS turns that label into a pop-up button that drops the
+            // frame, so the logo showed at its full size
+            AccountAvatar(id: store.identity(chat.account), size: 14).accessibilityHidden(true)
+            Menu {
+                Picker("Cuenta que responde", selection: Binding(get: { chat.account }, set: choose)) {
+                    ForEach(accounts, id: \.self) { Text(accountLabel($0)).tag($0) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                Picker("Modelo", selection: $chat.model) { ForEach(Self.models, id: \.id) { Text($0.menu).tag($0.id) } }
+                Divider()
+                Toggle("Tener en cuenta la pantalla que ves", isOn: $useContext)
+            } label: {
+                Text("\(store.identity(chat.account).name), \((Self.models.first { $0.id == chat.model }?.name ?? chat.model).lowercased())").font(.callout)
             }
-            HStack(spacing: 8) {
-                TextField("Escribe tu pregunta…", text: $input, axis: .vertical)
-                    .textFieldStyle(.plain).lineLimit(1...5)
-                    .onSubmit(send)
-                if chat.running {
-                    Button("Detener") { chat.stop() }
-                } else {
-                    let can = !input.trimmingCharacters(in: .whitespaces).isEmpty && ready(chat.account)
-                    Button(action: send) {
-                        Image(systemName: "arrow.up.circle.fill").font(.title).foregroundStyle(can ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                    }
-                    .buttonStyle(.plain).disabled(!can)
+            .pickerStyle(.inline).menuStyle(.borderlessButton).fixedSize().foregroundStyle(.secondary)
+            .help("Cuenta y modelo")
+        }
+    }
+
+    private var inputBar: some View {
+        let can = !input.trimmingCharacters(in: .whitespaces).isEmpty && ready(chat.account)
+        return VStack(alignment: .leading, spacing: DS.Space.s) {
+            TextField(useContext && section != .home ? L("Pregunta sobre \(section.title)…") : L("Pregunta sobre tu Mac…"), text: $input, axis: .vertical)
+                .textFieldStyle(.plain).font(.body).lineLimit(1...6)
+                .focused($typing)
+                .onSubmit(send)
+            HStack {
+                options
+                Spacer(minLength: DS.Space.s)
+                Button { if chat.running { chat.stop() } else { send() } } label: {
+                    Image(systemName: chat.running ? "stop.circle.fill" : "arrow.up.circle.fill").font(.system(size: 24))
+                        .contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(chat.running ? AnyShapeStyle(.primary) : can ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                 }
+                .buttonStyle(.plain).disabled(!chat.running && !can)
+                .help(chat.running ? "Detener" : "Enviar").accessibilityLabel(chat.running ? "Detener" : "Enviar")
+                .animation(.snappy, value: chat.running).animation(.easeOut(duration: 0.15), value: can)
             }
         }
-        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
+        .padding(.leading, 14).padding(.trailing, 10).padding(.top, DS.Space.m).padding(.bottom, DS.Space.s)
+        .contentShape(Rectangle()).onTapGesture { typing = true }
         .floatingGlass(in: .rect(cornerRadius: DS.Radius.banner))
         .padding(DS.Space.m)
-        .onChange(of: router.section) { _, _ in useContext = true }
     }
 
     /// A question handed over by a notification, a tip or a category ("Preguntar").
@@ -641,22 +667,48 @@ struct ChatView: View {
     }
 
     private func send() {
-        guard ready(chat.account) else { return }
+        guard ready(chat.account), !chat.running else { return }
         let t = input
         input = ""
         chat.send(t, context: useContext ? section.title : nil)
     }
 }
 
-struct FlowChips: View {
-    let items: [String]
+private struct Suggestion: View {
+    let text: String
+    let ask: () -> Void
+    @State private var hover = false
     var body: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(Set(items)).sorted(), id: \.self) { t in
-                Label(t, systemImage: "magnifyingglass").font(.caption)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(.purple.opacity(0.12), in: .capsule).foregroundStyle(.purple)
-            }
+        Button(action: ask) {
+            Text(text).multilineTextAlignment(.leading).padding(.horizontal, 14).padding(.vertical, 9)
+                .surface(DS.Radius.card, tint: hover ? .accentColor : nil)
         }
+        .buttonStyle(.plain)
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    }
+}
+
+/// Under an answer: copy it, and what it was based on.
+private struct AnswerFooter: View {
+    let text: String
+    let sources: [String]
+    @State private var copied = false
+    @State private var showing = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: DS.Space.m) {
+                Button { copyText(text); copied = true } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc").contentTransition(.symbolEffect(.replace)).frame(width: 14)
+                }
+                .help("Copiar").accessibilityLabel("Copiar")
+                .task(id: copied) { if copied { try? await Task.sleep(for: .seconds(1.5)); copied = false } }
+                if !sources.isEmpty {
+                    Button("Consultó \(sources.count) \(sources.count == 1 ? L("fuente") : L("fuentes"))") { withAnimation(.snappy) { showing.toggle() } }
+                }
+            }
+            .buttonStyle(.borderless)
+            if showing { Text(sources.joined(separator: "\n")).lineSpacing(3).transition(.opacity) }
+        }
+        .font(DS.Typo.meta).foregroundStyle(.secondary)
     }
 }

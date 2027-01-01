@@ -8,7 +8,7 @@ Native macOS app and menu bar, a terminal command, and an MCP server, with an as
 > they follow your Mac's language unless you pick one in Settings. The download is
 > not notarized by Apple yet, so macOS asks you to allow it. Internally it is still called `mac-care` (command, data folder, MCP server).
 
-![The island, open under the notch: memory, processor, disk and plan usage, four Claude Code sessions with what each one is doing, and quick tools](site/open.png)
+![The island, open under the notch: four Claude Code sessions with what each one is doing, one of them waiting for you, and four quick tools](site/open.png)
 
 ## Why
 
@@ -30,9 +30,10 @@ nearly full disk plus memory pressure made one Mac reboot itself 10 times in two
 | **Space** | What uses the disk by kind, and how to free each part. Safe cleanup only touches files that rebuild themselves; installers and dependencies go to a 7-day quarantine |
 | **Projects and data** | Repos, git worktrees, local databases, Docker and open ports, sorted by when you last used them |
 | **Protection** | macOS protections, broken or unsigned launch items, ports open to the network, `.env` files committed to git, SSH keys, MCP servers with plain-text credentials |
-| **Island** | An optional bar around the notch with live gauges, your AI sessions, a pomodoro and quick tools. If you turn it on, answer Claude Code's questions and permissions from there |
+| **Island** | An optional bar around the notch with your AI sessions, a pomodoro, what is playing, quick tools, and a gauge when something is wrong. If you turn it on, answer Claude Code's questions and permissions from there |
 | **Dictation** | Hold a key and speak: the text appears where the cursor is. Transcribed on the Mac |
 | **Assistant** | Ask "why is my Mac slow?" on any screen. It answers with real data through the MCP tools, using the `claude` or `codex` login you already have. No API keys |
+| **Panel** | Optional and off: `mac-care panel on` shows your sessions, limits and the state of the Mac on your phone, through your own private network. It only looks |
 | **MCP server** | 22 tools so any agent can query the Mac: health, sessions, spend, disk, security, history |
 
 ### Answer Claude Code without leaving what you are doing

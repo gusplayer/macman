@@ -54,7 +54,7 @@ enum IslandStyle: String, CaseIterable, Identifiable {
 }
 
 enum IslandTool: String, CaseIterable, Identifiable {
-    case scan, dictate, ask, awake, pomodoro, time, clean, closeIdle, power, mic
+    case dictate, ask, pomodoro, awake, mic, scan, clean, closeIdle, power
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -63,7 +63,6 @@ enum IslandTool: String, CaseIterable, Identifiable {
         case .ask: return L("Preguntar")
         case .awake: return L("No dormir")
         case .pomodoro: return "Pomodoro"
-        case .time: return L("Tu tiempo")
         case .clean: return L("Liberar disco")
         case .closeIdle: return L("Dormidas")
         case .power: return L("Apagar…")
@@ -77,7 +76,6 @@ enum IslandTool: String, CaseIterable, Identifiable {
         case .ask: return L("Pregúntale o pídele algo a Macman con la voz")
         case .awake: return L("Que el Mac no se duerma durante un rato")
         case .pomodoro: return L("Trabajar por ratos, con descansos")
-        case .time: return L("Cuánto llevas hoy en el Mac, y cómo van los días")
         case .clean: return L("Ver qué se puede borrar para liberar espacio")
         case .closeIdle: return L("Cerrar sesiones de IA dormidas")
         case .power: return L("Reposo, reiniciar o apagar el Mac")
@@ -91,15 +89,16 @@ enum IslandTool: String, CaseIterable, Identifiable {
         case .ask: return "bubble.left.and.text.bubble.right"
         case .awake: return "cup.and.saucer.fill"
         case .pomodoro: return "timer"
-        case .time: return "clock"
         case .clean: return "internaldrive"
         case .closeIdle: return "moon.zzz"
         case .power: return "power"
         case .mic: return "mic.and.signal.meter.fill"
         }
     }
-    static let maxCount = 8            // what fits in the row
-    static let defaults: [IslandTool] = [.scan, .dictate, .ask, .awake, .pomodoro, .time, .closeIdle, .power]   // .clean: at the top, when the disk is low
+    /// The page it goes with: what is used while working, beside the sessions; the care of the Mac, on its own.
+    var page: IslandPage { [.scan, .clean, .closeIdle, .power].contains(self) ? .mac : .main }
+    static let maxCount = 9            // all of them: four or five on each page
+    static let defaults: [IslandTool] = [.dictate, .ask, .pomodoro, .awake, .scan, .clean, .closeIdle, .power]
 }
 
 struct IslandPrefs: Equatable {
@@ -107,6 +106,7 @@ struct IslandPrefs: Equatable {
     var enabled = false
     var always = true              // false: only when something happens
     var hover = true               // false: only a click opens it
+    var simple = true              // closed, one thing at a time; false: the measures of each side, always
     var fullscreen = false
     var screen = "all"             // all | notch | main
     var left: [IslandWing] = [.sessions, .memory], right: [IslandWing] = [.cpu, .disk]
@@ -128,6 +128,7 @@ struct IslandPrefs: Equatable {
         p.enabled = bool("islandEnabled", p.enabled)
         p.always = bool("islandAlways", p.always)
         p.hover = bool("islandHover", p.hover)
+        p.simple = bool("islandSimple", p.profile.preset.simple)
         p.fullscreen = bool("islandFullscreen", p.fullscreen)
         p.screen = d.string(forKey: "islandScreen") ?? p.screen
         p.left = Array(list("islandLeft", p.left).prefix(IslandWing.maxPerSide))
@@ -149,7 +150,7 @@ struct IslandPrefs: Equatable {
         if old.profile != profile { old.keep(d) }        // what is left behind, as it was
         keep(d)
         d.set(profile.rawValue, forKey: "islandProfile")
-        d.set(enabled, forKey: "islandEnabled"); d.set(always, forKey: "islandAlways"); d.set(hover, forKey: "islandHover")
+        d.set(enabled, forKey: "islandEnabled"); d.set(always, forKey: "islandAlways"); d.set(hover, forKey: "islandHover"); d.set(simple, forKey: "islandSimple")
         d.set(fullscreen, forKey: "islandFullscreen"); d.set(screen, forKey: "islandScreen")
         d.set(left.map(\.rawValue).joined(separator: ","), forKey: "islandLeft"); d.set(right.map(\.rawValue).joined(separator: ","), forKey: "islandRight")
         d.set(style.rawValue, forKey: "islandStyle"); d.set(faces.joined(), forKey: "islandFaces")
@@ -164,7 +165,23 @@ struct IslandPrefs: Equatable {
 // MARK: - State
 
 enum IslandMode: Equatable { case hidden, compact, peek, expanded, dictation, reply }
-enum IslandPage: Equatable { case main, power, awake, pomodoro, time, memory, cpu, disk, profiles, sessions, scan, meanwhile, ask, limits }
+/// The first four are the tabs at the top; the rest open from one of them and go back to it.
+enum IslandPage: Hashable {
+    case main, mac, time, music, power, awake, pomodoro, memory, cpu, disk, profiles, sessions, scan, meanwhile, ask, limits
+
+    var isTab: Bool { [.main, .mac, .time, .music].contains(self) }
+    /// Where it goes back to; nil: to the tab it was opened from.
+    var home: IslandPage? {
+        switch self {
+        case .main, .mac, .time, .music: return self
+        case .memory, .cpu, .disk, .scan, .limits, .power: return .mac
+        case .profiles: return nil
+        default: return .main
+        }
+    }
+    var tabTitle: String { [.mac: L("Tu Mac"), .time: L("Tu tiempo"), .music: L("Lo que suena")][self] ?? L("Sesiones de IA") }
+    var tabIcon: String { [.mac: "laptopcomputer", .time: "clock", .music: "music.note"][self] ?? "bubble.left.and.bubble.right.fill" }
+}
 
 extension IslandWidget {
     /// Where pressing its card leads: a page of the island, or a section of the app.
@@ -221,6 +238,7 @@ struct IslandPeek: Identifiable {
     var note: String?                    // the notification it stands for, if it has one of its own
     var urgent = false                   // before any other
     var insists = false                  // shown even when the island is asked for quiet (IslandHush.swift)
+    var acts = false                     // its button changes something, so only the button does it; else the whole notice leads there
     var inside: [IslandPeek] = []        // the ones it sums up
     var text: PeekText?                  // what it quotes, only on the island
     var ask: AskItem?                    // it can be answered right here: a card instead of the two lines
@@ -234,6 +252,8 @@ struct IslandPeek: Identifiable {
 @MainActor @Observable
 final class IslandModel {
     var page = IslandPage.main
+    var tab = IslandPage.main           // the one that is open, or the one a page goes back to
+    var forward = true                  // the way the pages turned last
     var peek: IslandPeek?
     var prefs = IslandPrefs()
     var sessions: [LiveSession] = []
@@ -258,6 +278,12 @@ final class IslandModel {
     var meanwhile: [IslandPeek] = []    // what was held, for its page
     var keyboard = false                // opened with its shortcut: the numbers press the buttons
     var selected: String?               // the session that Return goes to
+
+    /// What there is to see, in the order of the swipes. The music comes last: it comes and goes without moving the others.
+    var tabs: [IslandPage] { [.main, .mac, .time] + (media != nil || tab == .music ? [.music] : []) }
+
+    /// Those of a tab.
+    func tools(on tab: IslandPage) -> [IslandTool] { tools.filter { $0.page == tab } }
 
     /// The buttons: with a pomodoro going there is always one to stop it, whatever the profile.
     var tools: [IslandTool] {
@@ -363,35 +389,29 @@ final class IslandModel {
 enum IslandMetrics {
     static let ear: CGFloat = 6, edge: CGFloat = 10, between: CGFloat = 10
     static let width: CGFloat = 560, pageRows = 5, allRows = 10, scanRows = 7
-    static let widget: CGFloat = 68, row: CGFloat = 30, media: CGFloat = 54, tools: CGFloat = 50, gap: CGFloat = 10, bottom: CGFloat = 14
+    static let widget: CGFloat = 68, row: CGFloat = 30, tools: CGFloat = 50, gap: CGFloat = 10, bottom: CGFloat = 14
 
     @MainActor static func size(_ mode: IslandMode, _ m: IslandModel, notch: CGSize, bar: CGFloat) -> CGSize {
-        let resting = closedWidth(m, notch: notch.width) + 2 * ear
+        let resting = closedWidth(m, notch: notch.width) + 2 * ear, top = Self.bar(mode, m, notch: notch, bar: bar)
         switch mode {
         case .hidden: return .zero
         case .compact: return CGSize(width: resting, height: bar)
         case .peek:
-            if let a = m.peek?.ask, m.peek?.veiled == false { return CGSize(width: max(width, resting), height: bar + AskCard.height(a)) }
-            let w = max(m.peek?.text == nil ? 440 : PeekText.width, resting)
-            return CGSize(width: w, height: bar + (m.peek?.text?.height(width: w) ?? 58))
+            if let a = m.peek?.ask, m.peek?.veiled == false { return CGSize(width: max(width, resting), height: top + AskCard.height(a)) }
+            let w = max(m.peek?.text == nil ? 400 : PeekText.width, resting)
+            return CGSize(width: w, height: top + (m.peek?.text?.height(width: w) ?? 58))
         case .dictation: return CGSize(width: max(480, resting), height: bar + 66)
         case .reply:
             let w = max(480, resting)
             return CGSize(width: w, height: bar + (m.reply?.height(width: w) ?? 58))
         case .expanded:
-            var main: CGFloat = 0
-            if !m.prefs.widgets.isEmpty { main += widget + gap }
-            main += CGFloat(max(1, m.rows.count + (m.more > 0 ? 1 : 0))) * row + gap
-            // above the buttons, which stay at the bottom: under a double click there must be the same as always
-            if m.media != nil { main += media + gap }
-            if !m.tools.isEmpty { main += tools }
-            // The other pages are never lower than the main one: the pointer is on the button that
+            // The pages that open from a tab are never lower than it: the pointer is on the button that
             // opened them, at the bottom, and it would be left outside, which closes the island.
+            let main = tabHeight(m.page.isTab ? m.page : m.tab, m)
             var h = main
             switch m.page {
-            case .main: break
+            case .main, .mac, .time, .music: break
             case .pomodoro: h = max(main, 30 + gap + 72 + gap + tools)
-            case .time: h = max(main, ActiveTimePage.height)
             case .power, .awake, .profiles: h = max(main, 30 + gap + tools + gap + tools)
             case .sessions: h = max(main, 30 + gap + CGFloat(max(1, min(m.sessions.count, allRows))) * row)
             case .meanwhile: h = max(main, 30 + gap + CGFloat(max(1, min(MeanwhilePage.rows(m).count, allRows))) * row)
@@ -404,6 +424,22 @@ enum IslandMetrics {
             }
             return CGSize(width: max(width, resting), height: bar + 4 + h + bottom)
         }
+    }
+
+    /// The buttons stay at the bottom: under a double click there must be the same as always.
+    @MainActor static func tabHeight(_ tab: IslandPage, _ m: IslandModel) -> CGFloat {
+        let under = m.tools(on: tab).isEmpty ? 0 : gap + tools
+        switch tab {
+        case .mac: return (m.prefs.widgets.isEmpty ? row : widget) + under
+        case .time: return ActiveTimePage.height
+        case .music: return MediaPage.height
+        default: return CGFloat(max(1, m.rows.count + (m.more > 0 ? 1 : 0))) * row + under
+        }
+    }
+
+    /// The strip at the height of the menu bar. A notice brings nothing up there: without a notch, no room is left for it.
+    @MainActor static func bar(_ mode: IslandMode, _ m: IslandModel, notch: CGSize, bar: CGFloat) -> CGFloat {
+        mode == .peek && notch.width == 0 && m.prefs.simple ? 6 : bar
     }
 
     static let mediaCell: CGFloat = 20, pomodoroCell: CGFloat = 54, micCell: CGFloat = 16
@@ -424,6 +460,7 @@ enum IslandMetrics {
     /// Without a notch, one row as wide as what it shows. With it, both sides as wide as the fuller
     /// one, so the island stays centred; what is left over goes next to the notch, where it is not seen.
     @MainActor static func closedWidth(_ m: IslandModel, notch: CGFloat) -> CGFloat {
+        if m.prefs.simple { return simpleWidth(m, notch: notch) }
         // the picture opens the left side and the wave closes the right one
         func side(_ s: [IslandWing]) -> CGFloat { sideWidth(s, m) + (m.media == nil ? 0 : mediaCell + (s.isEmpty ? 0 : between)) }
         var l = side(m.prefs.left)
@@ -488,7 +525,18 @@ final class IslandPanel: NSPanel {
 }
 
 final class IslandHosting<V: View>: NSHostingView<V> {
+    var swipe: ((Swipe) -> Void)?
+    private var fingers = SwipeReader()
+
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }   // the first click already presses
+
+    /// Two fingers on the trackpad. A wheel says no phase, and what glides on after the fingers left is not a gesture.
+    override func scrollWheel(with e: NSEvent) {
+        super.scrollWheel(with: e)
+        guard let swipe, !e.phase.isEmpty, e.momentumPhase.isEmpty else { return }
+        let way: Double = e.isDirectionInvertedFromDevice ? 1 : -1
+        if let s = fingers.add(e.scrollingDeltaX * way, e.scrollingDeltaY * way, began: e.phase.contains(.began)) { swipe(s) }
+    }
 }
 
 /// The island of one display: its window, its size and what it is doing now.
@@ -497,6 +545,9 @@ final class IslandSurface: NSObject {
     private(set) var mode = IslandMode.hidden
     private(set) var size = CGSize.zero
     private(set) var geo: IslandGeometry
+    private(set) var beside: [IslandActivity] = []       // its capsules (IslandClosed.swift)
+    private(set) var near = false                        // the pointer has just arrived: it answers at once, before opening
+    @ObservationIgnored let capsules = CapsulePanel()
     let display: CGDirectDisplayID
     @ObservationIgnored private(set) var panel: IslandPanel?
     @ObservationIgnored private unowned let controller: IslandController
@@ -518,6 +569,7 @@ final class IslandSurface: NSObject {
         self.mode = mode
         super.init()
         size = measure(mode)
+        if mode == .compact, controller.model.prefs.simple { beside = Array(controller.model.showing.dropFirst()) }
     }
     #endif
 
@@ -527,7 +579,22 @@ final class IslandSurface: NSObject {
     var pointerInside: Bool { panel?.isVisible == true && panel?.frame.contains(NSEvent.mouseLocation) == true }
 
     private func measure(_ mode: IslandMode) -> CGSize {
-        IslandMetrics.size(mode, controller.model, notch: geo.notch, bar: geo.barHeight)
+        let s = IslandMetrics.size(mode, controller.model, notch: geo.notch, bar: geo.barHeight)
+        return mode == .compact && near ? CGSize(width: s.width + 12, height: s.height + 3) : s
+    }
+
+    /// The other things that are going on, each in its capsule, only with the island closed.
+    func placeBeside() {
+        let m = controller.model, now = mode == .compact && m.prefs.simple ? Array(m.showing.dropFirst()) : []
+        guard now != beside || !now.isEmpty else { return }
+        capsules.show(self, controller, on: !now.isEmpty)
+        if now != beside { withAnimation(IslandMotion.page) { beside = now } }
+    }
+
+    private func approach(_ on: Bool) {
+        guard near != on else { return }
+        near = on
+        if mode == .compact { set(.compact) }
     }
 
     func set(_ mode: IslandMode) {
@@ -542,23 +609,23 @@ final class IslandSurface: NSObject {
     private func go(_ mode: IslandMode, _ size: CGSize) {
         shrink?.cancel()
         let panel = self.panel ?? makePanel()
-        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let target = geo.rect(size), now = panel.frame
+        let target = geo.rect(size), now = panel.frame, slack = IslandMotion.calm ? 0 : IslandMotion.slack      // the spring goes a little past its size
         if self.mode == .hidden || !panel.isVisible {
             guard mode != .hidden else { return }
             panel.setFrame(target, display: false)
             panel.orderFrontRegardless()
         } else if mode != .hidden {
-            panel.setFrame(geo.rect(CGSize(width: max(now.width, target.width), height: max(now.height, target.height))), display: true)
+            panel.setFrame(geo.rect(CGSize(width: max(now.width, target.width + slack), height: max(now.height, target.height + slack))), display: true)
+            panel.contentView?.layoutSubtreeIfNeeded()        // or its new place in the window is animated too, and it opens from the left
         }
         // Macman is never the active app here, and macOS would hide the help of every button
         panel.allowsToolTipsWhenApplicationIsInactive = mode == .expanded
-        withAnimation(calm ? .easeOut(duration: 0.12) : .spring(response: 0.34, dampingFraction: 0.84)) {
+        withAnimation(size.height >= self.size.height ? IslandMotion.open : IslandMotion.close) {
             self.mode = mode
             self.size = size
         }
         shrink = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(calm ? 150 : 480))
+            try? await Task.sleep(for: .milliseconds(IslandMotion.settles))
             guard !Task.isCancelled, let self, self.mode == mode else { return }
             // the size and place of now: the screen may have changed during the animation
             if mode == .hidden { self.panel?.orderOut(nil) } else { self.panel?.setFrame(self.geo.rect(self.size), display: true) }
@@ -571,6 +638,7 @@ final class IslandSurface: NSObject {
         let host = IslandHosting(rootView: IslandRoot(surface: self, model: controller.model, controller: controller, store: controller.store!))
         host.safeAreaRegions = []
         host.sizingOptions = []          // the surface owns the frame
+        host.swipe = { [weak self] in if let self { self.controller.swipe($0, on: self) } }
         host.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         // Inside a plain view on purpose. As the window's own content view, NSHostingView also resizes
         // the window during layout; against our setFrame that loops until AppKit aborts.
@@ -602,6 +670,7 @@ final class IslandSurface: NSObject {
     /// Its display is gone.
     func remove() {
         [dwell, leave, shrink].forEach { $0?.cancel() }
+        capsules.close()
         panel?.orderOut(nil)
         panel?.contentView = nil
         panel = nil
@@ -609,17 +678,21 @@ final class IslandSurface: NSObject {
 
     @objc(mouseEntered:) func mouseEntered(_ e: NSEvent) {
         leave?.cancel()
-        guard controller.model.prefs.enabled, controller.model.prefs.hover else { return }
+        guard controller.model.prefs.enabled else { return }
+        approach(true)
+        guard controller.model.prefs.hover else { return }
         // a pause first: the pointer crosses this spot on its way to a display above
         dwell = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled, let self, NSEvent.pressedMouseButtons == 0, self.pointerInside else { return }
             self.controller.hover(self, true)
+            IslandTouch.tick()
         }
     }
 
     @objc(mouseExited:) func mouseExited(_ e: NSEvent) {
         dwell?.cancel()
+        approach(false)
         leave = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self, !self.pointerInside else { return }
@@ -672,7 +745,7 @@ final class IslandController: NSObject {
             .sink { [weak self] a in MainActor.assumeIsolated { self?.appsChanged(a) } }.store(in: &bag)
         DictationStore.shared.$state.receive(on: DispatchQueue.main)
             .sink { [weak self] s in MainActor.assumeIsolated { self?.dictation(s) } }.store(in: &bag)
-        LiveStats.shared.onSample = { [weak self] in self?.powerSource(); if self?.model.pomodoro?.forgotten() == true { self?.stopPomodoro() }; self?.model.forgetDone(); self?.readMedia(); self?.offerMic(); self?.update(); self?.newsTick() }
+        LiveStats.shared.onSample = { [weak self] in self?.powerSource(); if self?.model.pomodoro?.forgotten() == true { self?.stopPomodoro() }; self?.model.forgetDone(); self?.readMedia(); self?.offerMic(); self?.stray(); self?.update(); self?.newsTick() }
         NowPlaying.shared.onChange = { [weak self] in IslandMusic.shared.follow(NowPlaying.shared.track); self?.readMedia(); self?.update() }
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).receive(on: DispatchQueue.main)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.prefsChanged() } }.store(in: &bag)
@@ -822,7 +895,12 @@ final class IslandController: NSObject {
             isOpen = open
             if open { opened() } else { closed() }
         }
-        for (s, mode) in zip(surfaces, targets()) { s.set(mode) }      // again: opening one ends the event
+        for (s, mode) in zip(surfaces, targets()) { s.set(mode); s.placeBeside() }      // again: opening one ends the event
+    }
+
+    /// Opened by a capsule, the pointer may leave without ever having come in.
+    private func stray() {
+        if let s = hovering, s.mode == .expanded, s !== pinned, NSEvent.pressedMouseButtons == 0, let f = s.panel?.frame, s.panel?.alphaValue == 1, !f.insetBy(dx: -30, dy: -30).contains(NSEvent.mouseLocation) { hover(s, false) }
     }
 
     // MARK: opening and closing
@@ -859,6 +937,35 @@ final class IslandController: NSObject {
         return true
     }
 
+    /// A capsule beside the closed island: on its page. `stay`: with a click, as on the island itself.
+    func open(_ a: IslandActivity, on s: IslandSurface, stay: Bool) {
+        guard s.mode == .compact, model.prefs.enabled else { return }
+        if stay { pin(s) } else { hovering = s; IslandTouch.tick() }
+        update()
+        if a.page != model.page { open(a.page) }
+    }
+
+    /// Two fingers over it: sideways the pages turn, down opens it and up puts away what is there.
+    func swipe(_ way: Swipe, on s: IslandSurface) {
+        switch (s.mode, way) {
+        case (.compact, .down): pin(s); update(); IslandTouch.tick()
+        case (.peek, .up): dismissPeek()
+        case (.reply, .up): dismissReply()
+        case (.expanded, .up): close()
+        case (.expanded, .left): turn(1)
+        case (.expanded, .right): model.page.isTab ? turn(-1) : back()
+        default: break
+        }
+    }
+
+    /// To the tab beside; from a page inside one, nowhere.
+    func turn(_ step: Int) {
+        let l = model.tabs
+        guard model.page.isTab, let i = l.firstIndex(of: model.page), l.indices.contains(i + step) else { return }
+        open(l[i + step])
+        IslandTouch.tick()
+    }
+
     private func unpin() {
         pinned = nil
         if let outside { NSEvent.removeMonitor(outside) }
@@ -871,13 +978,36 @@ final class IslandController: NSObject {
         model.peek = nil
         queue.removeAll { $0.kind != .mac }           // the list already shows the sessions
         IslandHush.shared.held.forgetFinished()
+        // on what it was showing; with the measures of always, on the Mac only if something is wrong with it
+        let first = model.prefs.simple ? model.showing.first?.page : (LiveStats.shared.worst == .danger ? .mac : nil)
+        if model.page == .main, let first { (model.page, model.tab) = (first, first.home ?? .main) }
         model.freeze()
-        readNotes()
         LiveStats.shared.run(every: 1)
-        if model.prefs.widgets.contains(.topApp) { store?.refreshFast() }
-        if model.prefs.tools.contains(.time) || model.prefs.widgets.contains(.active) { ActiveTimeLog.shared.refresh() }
-        // it reads many small files: not while the Mac is already short of something
-        if model.prefs.tools.contains(.clean) || LiveStats.shared.diskLevel > .ok, LiveStats.shared.memLevel == .ok, !LiveStats.shared.cpuBusy { CleanEstimate.shared.refresh(olderThan: 6 * 3600) }
+        read(model.page)
+    }
+
+    /// What a page needs to know when it comes up.
+    private func read(_ page: IslandPage) {
+        switch page {
+        case .main, .sessions: readNotes()
+        case .mac:
+            if model.prefs.widgets.contains(.topApp) { store?.refreshFast() }
+            if model.prefs.widgets.contains(.active) { ActiveTimeLog.shared.refresh() }
+            // it reads many small files: not while the Mac is already short of something
+            if model.prefs.tools.contains(.clean) || LiveStats.shared.diskLevel > .ok, LiveStats.shared.memLevel == .ok, !LiveStats.shared.cpuBusy { CleanEstimate.shared.refresh(olderThan: 6 * 3600) }
+        case .disk: CleanEstimate.shared.refresh(olderThan: 600)
+        case .scan: ScanStore.shared.refresh(); update()
+        case .memory, .cpu:
+            model.appOrder = Self.appRows(store?.apps ?? [], byCPU: page == .cpu, order: []).map(\.app)
+            reading = Task { [weak self] in
+                while !Task.isCancelled {
+                    self?.findHosts()
+                    self?.store?.refreshFast()
+                    try? await Task.sleep(for: .seconds(4))
+                }
+            }
+        default: break
+        }
     }
 
     private func closed() {
@@ -888,8 +1018,12 @@ final class IslandController: NSObject {
         Task { try? await Task.sleep(for: .milliseconds(600)); if model.peek == nil, !isOpen { next() } }      // open again: it waits
     }
 
-    private func reset() {
-        model.page = .main
+    private func reset(to page: IslandPage = .main) {
+        let l = model.tabs, from = model.page
+        // which way it turns: along the tabs, into a page, or back from it
+        model.forward = page.isTab ? (from.isTab ? (l.firstIndex(of: page) ?? 0) >= (l.firstIndex(of: from) ?? 0) : false) : true
+        let tab = page.home ?? model.tab
+        if isOpen { withAnimation(IslandMotion.page) { (model.page, model.tab) = (page, tab) } } else { (model.page, model.tab) = (page, tab) }
         model.armed = nil
         model.armedQuit = nil
         model.powerError = nil
@@ -1127,14 +1261,11 @@ final class IslandController: NSObject {
         case .awake:
             open(.awake)                  // on: to change it or end it, never with a stray click
         case .pomodoro: open(.pomodoro)
-        case .time: open(.time)
         case .clean:
             close()
             router.open(.space)
             router.triggerClean = true
-        case .power:
-            model.page = .power
-            update()
+        case .power: open(.power)
         case .closeIdle:
             close()
             router.open(.agents)
@@ -1172,28 +1303,13 @@ final class IslandController: NSObject {
                         detail: (bad.isEmpty ? r.items : bad).prefix(2).map(\.title).joined(separator: ". "), button: L("Ver"), insists: true) { [weak self] in _ = self?.openByVoice(.scan) }, seconds: 10)
     }
 
-    func back() { reset(); update() }
+    func back() { reset(to: model.tab); update(); read(model.tab) }
 
     /// A page with the detail of one measure.
     func open(_ page: IslandPage) {
-        reset()
-        model.page = page
+        reset(to: page)
         update()
-        switch page {
-        case .disk: CleanEstimate.shared.refresh(olderThan: 600)
-        case .scan: ScanStore.shared.refresh(); update()
-        case .sessions: readNotes()
-        case .memory, .cpu:
-            model.appOrder = Self.appRows(store?.apps ?? [], byCPU: page == .cpu, order: []).map(\.app)
-            reading = Task { [weak self] in
-                while !Task.isCancelled {
-                    self?.findHosts()
-                    self?.store?.refreshFast()
-                    try? await Task.sleep(for: .seconds(4))
-                }
-            }
-        default: break
-        }
+        read(page)
     }
 
     func open(_ w: IslandWidget) {
@@ -1224,7 +1340,7 @@ final class IslandController: NSObject {
         if p == .battery { d.set(now.rawValue, forKey: "islandBeforeBattery") }
         use(p)
         show(IslandPeek(icon: p.icon, color: .green, title: L("Perfil \(p.title)"), detail: p == .battery ? L("El cargador está desconectado") : L("Cargador conectado"),
-                        button: L("Deshacer"), stillTrue: { [weak self] in self?.model.prefs.profile == p }) { [weak self] in self?.use(now) })
+                        button: L("Deshacer"), acts: true, stillTrue: { [weak self] in self?.model.prefs.profile == p }) { [weak self] in self?.use(now) })
     }
 
     /// The first press asks, the second one closes it as the user would: the app can ask about unsaved work.

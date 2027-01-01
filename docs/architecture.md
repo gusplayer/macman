@@ -19,7 +19,7 @@ numbers.
 | `app/Dictation/` | The dictation helper, a separate app with its own permissions |
 | `app/Media/` | Reads what is playing, in a small process of its own |
 | `app/Shared/` | Messages between the two, compiled into both |
-| `launchd/` | Template for the watchman's agent |
+| `launchd/` | Templates for the watchman's agent and the optional panel's |
 | `skill/` | The `/mac-care` skill for Claude Code |
 | `extension/` | Tab-sleeping extension for Chromium browsers |
 | `site/` | Landing page |
@@ -39,6 +39,7 @@ numbers.
 | `clean.sh`, `quarantine.py`, `uninstall-app.sh` | Everything that deletes or moves files |
 | `monitor.sh`, `watch.sh`, `guard.py` | The watchman, its slow checks and the memory guard |
 | `snapshot.py`, `mcp_server.py` | Protocols for the app and for AI agents |
+| `summary.py`, `panel.py` | What may leave the Mac, and the optional read-only panel that shows it |
 
 ## The app and the engine
 
@@ -85,5 +86,6 @@ Everything is in `~/Library/Application Support/mac-care/`:
 | `reports/` | Smart Care reports |
 | `quarantine/` | Files moved instead of deleted |
 | `paused.json` | What the guard has paused right now |
+| `panel/` | Aliases and paired devices, if you use the panel. Only a hash of each device's key |
 
 The log is `~/Library/Logs/mac-care.log`.

@@ -136,9 +136,11 @@ struct IslandPreview: View {
         let m = IslandModel(), notch = NSScreen.screens.contains { $0.safeAreaInsets.top > 0 } ? CGFloat(185) : 0
         let _ = { m.prefs = prefs; m.sessions = IslandController.shared.model.sessions; m.done = IslandController.shared.model.done }()
         HStack(spacing: 0) {
-            WingSide(items: prefs.left, model: m)
-            Spacer(minLength: 0)
-            WingSide(items: prefs.right, model: m)
+            if prefs.simple { SimpleBar(model: m) } else {
+                WingSide(items: prefs.left, model: m)
+                Spacer(minLength: 0)
+                WingSide(items: prefs.right, model: m)
+            }
         }
         .padding(.horizontal, IslandMetrics.edge + IslandMetrics.ear)
         .frame(width: IslandMetrics.closedWidth(m, notch: notch) + 2 * IslandMetrics.ear, height: notch > 0 ? 32 : 26)

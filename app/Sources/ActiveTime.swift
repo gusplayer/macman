@@ -306,16 +306,17 @@ struct SquaresView: View {
 struct ActiveTimePage: View {
     let controller: IslandController
     static let footer: CGFloat = 22, figures: CGFloat = 34, chart: CGFloat = 122
-    static var height: CGFloat { 30 + figures + chart + footer + 3 * IslandMetrics.gap }
+    static var height: CGFloat { figures + chart + footer + 2 * IslandMetrics.gap }
     @State private var over: Squares.Hit?
     private var log: ActiveTimeLog { .shared }
 
     var body: some View {
-        PageHeader(L("Tu tiempo en el Mac"), controller, more: L("Ver todo"), .mymac)
-            .task { while !Task.isCancelled { log.refresh(); try? await Task.sleep(for: .seconds(60)) } }
-        if let t = log.time { page(t) } else if let e = log.error {
-            Text(e).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(3).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        VStack(spacing: IslandMetrics.gap) {
+            if let t = log.time { page(t) } else if let e = log.error {
+                Text(e).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(3).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else { ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        }
+        .task { while !Task.isCancelled { log.refresh(); try? await Task.sleep(for: .seconds(60)) } }
     }
 
     @ViewBuilder private func page(_ t: ActiveTime) -> some View {
@@ -326,6 +327,7 @@ struct ActiveTimePage: View {
             figure(pauses(t.today, L("hoy")), t.today.pauseSecs)
             figure(L("Esta semana"), t.days.suffix((weekday - first + 7) % 7 + 1).reduce(0) { $0 + $1.secs })
             figure(L("Promedio por día"), t.average_secs)
+            IslandButton(L("Ver todo"), quiet: true) { controller.leave(to: .mymac) }
         }
         .frame(height: Self.figures)
         if ActiveGrid.byWeek(t.days) {
@@ -435,7 +437,7 @@ struct ActiveTimePage: View {
     private func figure(_ title: String, _ secs: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
-            Text(fmtHours(secs)).font(.system(size: 16, weight: .semibold, design: .rounded))
+            Text(fmtHours(secs)).font(.system(size: 16, weight: .semibold, design: .rounded)).rolls(secs / 60)
         }
         .lineLimit(1).minimumScaleFactor(0.75)
         .frame(maxWidth: .infinity, alignment: .leading)

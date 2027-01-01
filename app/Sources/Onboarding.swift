@@ -222,23 +222,6 @@ struct SettingsView: View {
 }
 
 /// Without notifications a critical alert reaches nobody: say it where the user looks.
-struct NotificationsOffCard: View {
-    @ObservedObject private var center = AlertCenter.shared
-    var body: some View {
-        if center.denied {
-            HStack(spacing: DS.Space.m) {
-                Image(systemName: "bell.slash.fill").foregroundStyle(.orange).accessibilityHidden(true)
-                Text("Las notificaciones de Macman están apagadas: no verás un aviso si el Mac está por bloquearse.")
-                    .font(.callout).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: DS.Space.s)
-                Button("Activar…") { URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension").map { _ = NSWorkspace.shared.open($0) } }
-            }
-            .padding(DS.Space.m)
-            .surface(DS.Radius.row, tint: .orange)
-        }
-    }
-}
-
 /// One-time invitation on the home screen; gone once answered.
 struct IslandInvite: View {
     @AppStorage("islandEnabled") private var enabled = false

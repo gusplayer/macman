@@ -24,14 +24,14 @@ enum IslandProfile: String, CaseIterable, Identifiable {
         case .coding:
             p.left = [.sessions, .cpu]; p.right = [.memory, .network]
             p.widgets = [.cpu, .memory, .account, .topApp]
-            p.tools = [.ask, .dictate, .scan, .pomodoro, .time, .closeIdle, .awake]
+            p.tools = [.ask, .dictate, .pomodoro, .awake, .scan, .closeIdle]
         case .meeting:
-            p.left = []; p.right = [.battery]; p.style = .icon; p.hover = false; p.media = false
+            p.simple = false; p.left = []; p.right = [.battery]; p.style = .icon; p.hover = false; p.media = false
             p.widgets = [.battery, .network, .memory, .cpu]
             p.tools = [.mic, .awake, .ask, .power]
             p.eventWaiting = false; p.eventFinished = false; p.eventAlerts = false; p.eventText = false
         case .battery:
-            p.left = [.battery]; p.right = [.cpu]
+            p.simple = false; p.left = [.battery]; p.right = [.cpu]
             p.widgets = [.battery, .topApp, .cpu, .memory]
             p.tools = [.closeIdle, .awake, .power]
         }
@@ -54,7 +54,10 @@ extension IslandPrefs {
     func switching(to new: IslandProfile, _ d: UserDefaults = .standard) -> IslandPrefs {
         guard new != profile else { return self }
         var p = new.preset
-        if let s = d.string(forKey: new.key), let j = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any], let own = p.applying(j) { p = own }
+        if let s = d.string(forKey: new.key), var j = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any] {
+            if let l = j["tools"] as? [String] { j["tools"] = l.filter { $0 != "time" } }        // a button until it became a page
+            if let own = p.applying(j) { p = own }
+        }
         p.profile = new; p.enabled = enabled; p.screen = screen
         return p
     }

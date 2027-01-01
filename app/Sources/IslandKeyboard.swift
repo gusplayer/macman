@@ -8,7 +8,7 @@ import SwiftUI
 
 /// What a key does on the open island. nil: nothing. `leave`: it was meant for the app in front.
 enum IslandKey: Equatable {
-    case up, down, go, back, close, press(Int), leave
+    case up, down, go, back, forward, close, press(Int), leave
 
     private static let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
     private static let keypad = [kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5, kVK_ANSI_Keypad6, kVK_ANSI_Keypad7, kVK_ANSI_Keypad8, kVK_ANSI_Keypad9]
@@ -20,9 +20,10 @@ enum IslandKey: Equatable {
         case kVK_UpArrow: return .up
         case kVK_DownArrow: return .down
         case kVK_LeftArrow: return .back
+        case kVK_RightArrow: return .forward
         // held down, it would press again what comes next
         case kVK_Return, kVK_ANSI_KeypadEnter: return repeated ? nil : .go
-        case kVK_RightArrow, kVK_Tab, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_Help, kVK_CapsLock, kVK_Function: return nil
+        case kVK_Tab, kVK_Home, kVK_End, kVK_PageUp, kVK_PageDown, kVK_Help, kVK_CapsLock, kVK_Function: return nil
         default: break
         }
         if let n = digits.firstIndex(of: code) ?? keypad.firstIndex(of: code) { return repeated ? nil : .press(n + 1) }
@@ -153,7 +154,9 @@ extension IslandController {
     func key(_ k: IslandKey) {
         switch k {
         case .close, .leave: close()
-        case .back: if model.page != .main { back(); select(model.rows.first { $0.sessionId == model.selected } ?? model.rows.first) }
+        case .back, .forward:
+            if model.page.isTab { turn(k == .back ? -1 : 1) } else if k == .back { back() } else { return }
+            if model.page == .main { select(model.rows.first { $0.sessionId == model.selected } ?? model.rows.first) }
         case .up, .down: move(k == .up ? -1 : 1)
         case .go:
             if model.page == .ask { return AskCenter.shared.goOn() }
@@ -161,7 +164,7 @@ extension IslandController {
             if let a = AskCenter.shared.pending(s) { AskCenter.shared.open(a) } else { visit(s) }          // what its row says
         case .press(let n):
             switch model.page {
-            case .main: if model.tools.indices.contains(n - 1) { use(model.tools[n - 1]) }
+            case .main, .mac: let l = model.tools(on: model.page); if l.indices.contains(n - 1) { use(l[n - 1]) }
             case .ask: if let a = AskCenter.shared.page { AskCenter.shared.pick(n - 1, a) }
             case .awake: if KeepAwake.choices.indices.contains(n - 1) { stayAwake(KeepAwake.choices[n - 1].seconds) }
             default: break

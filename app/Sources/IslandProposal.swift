@@ -7,7 +7,7 @@ import SwiftUI
 extension IslandPrefs {
     /// The settings with the names the assistant uses. Same keys and values as ISLAND in mcp_server.py.
     var json: [String: Any] {
-        ["profile": profile.rawValue, "enabled": enabled, "always_visible": always, "open_on_hover": hover, "in_fullscreen": fullscreen, "screen": screen,
+        ["profile": profile.rawValue, "enabled": enabled, "always_visible": always, "open_on_hover": hover, "simple": simple, "in_fullscreen": fullscreen, "screen": screen,
          "left": left.map(\.rawValue), "right": right.map(\.rawValue), "style": style.rawValue, "faces": faces,
          "panel": widgets.map(\.rawValue), "tools": tools.map(\.rawValue),
          "now_playing": media, "notify_waiting": eventWaiting, "notify_finished": eventFinished, "notify_alerts": eventAlerts, "notify_text": eventText]
@@ -35,6 +35,7 @@ extension IslandPrefs {
             case "enabled": guard bool(v, \.enabled) else { return nil }
             case "always_visible": guard bool(v, \.always) else { return nil }
             case "open_on_hover": guard bool(v, \.hover) else { return nil }
+            case "simple": guard bool(v, \.simple) else { return nil }
             case "in_fullscreen": guard bool(v, \.fullscreen) else { return nil }
             case "now_playing": guard bool(v, \.media) else { return nil }
             case "notify_waiting": guard bool(v, \.eventWaiting) else { return nil }
@@ -51,6 +52,8 @@ extension IslandPrefs {
             default: return nil
             }
         }
+        // choosing the sides is asking to see them
+        if change["left"] != nil || change["right"] != nil, change["simple"] == nil { p.simple = false }
         // a measure is on one side only: naming a side moves it there
         let (l, r) = (p.left, p.right)
         if change["left"] != nil { p.right = r.filter { !l.contains($0) } } else { p.left = l.filter { !r.contains($0) } }
@@ -72,6 +75,7 @@ extension IslandPrefs {
         func onOff(_ v: Bool) -> String { v ? L("sí") : "no" }
         var out: [String] = []
         if enabled != new.enabled { out.append(new.enabled ? L("Mostrar la isla") : L("Ocultar la isla")) }
+        if simple != new.simple { out.append(new.simple ? L("Cerrada, una cosa a la vez") : L("Cerrada, siempre los medidores")) }
         if left != new.left { out.append(L("Izquierda: ") + names(new.left.map(\.title))) }
         if right != new.right { out.append(L("Derecha: ") + names(new.right.map(\.title))) }
         if style != new.style { out.append(L("Estilo: ") + new.style.title.lowercased()) }

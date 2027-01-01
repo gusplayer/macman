@@ -58,6 +58,22 @@ Settings, or your Mac's. For one command, `MC_LANG=es mac-care …` or `MC_LANG=
 | `mac-care mcp` / `mcp-install` | Runs the MCP server; registers it in every Claude Code account |
 | `mac-care uninstall-self --yes` | Removes everything Macman installed, data and quarantine included |
 
+## Other devices
+
+Off until you turn it on. The panel only looks: nothing on the Mac can be changed from it.
+
+| Command | What it does |
+|---|---|
+| `mac-care panel on` / `off` | Starts the panel and gives you a code; stops it for every device |
+| `mac-care panel pair` | A code for another device: ten minutes, one use |
+| `mac-care panel devices` / `forget <n\|all>` | Who is connected; throws one out, or all of them |
+| `mac-care panel names [alias\|real]` | Whether projects and accounts go out under an alias (the default) or with their names |
+| `mac-care panel alias [<name> <alias>]` | Lists the aliases, or picks one |
+| `mac-care summary` | What the panel lets out, in JSON |
+
+It listens on this Mac only. To open it on your phone, install [Tailscale](https://tailscale.com) on both, run
+`tailscale serve --bg 47615` and open the address it gives you.
+
 ## Ask
 
 `mac-care` alone opens Claude Code with the `/mac-care` skill. `mac-care "why is it slow?"` does the

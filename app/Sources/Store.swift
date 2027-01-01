@@ -219,15 +219,17 @@ struct Status {
     init(_ h: Health) {
         var reasons: [String] = []
         let free = fmtDisk(h.disk_gb.free)
+        // with a single problem the title says it, and the reason does not repeat it
+        let alone = [h.diskLevel, h.memoryLevel, h.cpuLevel, h.swapLevel].filter { $0 > .ok }.count == 1
         // the most dangerous first: a full disk is what freezes the Mac (the swap cannot grow)
         switch h.diskLevel {
         case .danger: reasons.append(L("Quedan \(free) de disco. Si se acaba, el Mac se congela: libera espacio ya."))
-        case .busy: reasons.append(L("El disco se está llenando: quedan \(free)."))
+        case .busy: reasons.append(alone ? L("Quedan \(free). Por debajo de \(fmtDisk(h.thresholds?.disk_crit_gb ?? 10)) el Mac puede congelarse.") : L("El disco se está llenando: quedan \(free)."))
         case .ok: break
         }
         switch h.memoryLevel {
         case .danger: reasons.append(L("La memoria está al límite: cierra apps o sesiones que no uses."))
-        case .busy: reasons.append(L("La memoria está exigida (\(h.memoryUsedText) en uso)."))
+        case .busy: reasons.append(alone ? L("Hay \(h.memoryUsedText) en uso.") : L("La memoria está exigida (\(h.memoryUsedText) en uso)."))
         case .ok: break
         }
         if h.cpuLevel > .ok { reasons.append(L("El procesador tiene más trabajo del que puede hacer a la vez.")) }
@@ -237,7 +239,9 @@ struct Status {
         level = max(h.diskLevel, h.memoryLevel, max(h.cpuLevel, h.swapLevel))
         if h.uptime_hours > 72 { reasons.append(L("Lleva \(Int(h.uptime_hours / 24)) días sin reiniciar; reiniciar lo refresca.")) }
         title = level == .danger ? (h.diskLevel == .danger ? L("Casi no queda disco") : L("La memoria está al límite"))
-            : [L("Todo en orden"), L("Tu Mac está exigido"), ""][level.rawValue]
+            : level == .ok ? L("Todo en orden")
+            : !alone ? L("Tu Mac está exigido")
+            : h.diskLevel > .ok ? L("El disco se está llenando") : h.memoryLevel > .ok ? L("La memoria está exigida") : h.cpuLevel > .ok ? L("El procesador está saturado") : L("Tu Mac va más lento")
         self.reasons = reasons
     }
 }

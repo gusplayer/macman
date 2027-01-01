@@ -46,54 +46,6 @@ final class CareStore: ObservableObject {
     }
 }
 
-struct SmartCareCard: View {
-    @EnvironmentObject var store: Store
-    @EnvironmentObject var care: CareStore
-    @ObservedObject private var router = Router.shared
-
-    var body: some View {
-        Card {
-            HStack(alignment: .center, spacing: DS.Space.m) {
-                Image(systemName: "sparkles.rectangle.stack.fill").font(.title).foregroundStyle(.purple)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Smart Care").font(.headline)
-                    Text(care.latest.map { "Revisión semanal · la última \(friendlyDate($0.date))" } ?? "Revisión semanal, sola")
-                        .font(DS.Typo.meta).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: DS.Space.s)
-                if care.running { ProgressView().controlSize(.small) }
-                if care.latest != nil { Button("Ver informe") { router.showReport = true } }
-                // the button says it when it also deletes
-                Button(care.running ? "Revisando…" : (Prefs.careAutoClean ? "Limpiar y revisar" : "Revisar ahora")) { Task { await care.run(root: store.root) } }
-                    .disabled(care.running)
-            }
-            if let r = care.latest {
-                StatRow {
-                    Stat(value: fmtDisk(mb: r.freed_mb ?? 0), label: L("liberado"))
-                    Stat(value: "\(r.ai?.sleeping.count ?? 0)", label: L("sesiones dormidas"), color: (r.ai?.sleeping.count ?? 0) > 0 ? .orange : .primary)
-                    Stat(value: "\(r.security?.counts["high"] ?? 0)", label: L("cosas que revisar"), color: (r.security?.counts["high"] ?? 0) > 0 ? .orange : .primary)
-                    Stat(value: "\(r.projects?.unused.count ?? 0)", label: L("proyectos sin uso"))
-                    Stat(value: "\(r.crashes_7d ?? 0)", label: L("bloqueos en 7 días"), color: (r.crashes_7d ?? 0) > 0 ? .red : .primary)
-                }
-                .padding(.top, DS.Space.xs)
-            } else {
-                Text(Prefs.careAutoClean ? "Limpia lo que se regenera solo, revisa el Mac completo y te deja un informe. Corre sola una vez por semana."
-                     : "Revisa el Mac completo y te deja un informe. Corre sola una vez por semana.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .task { await care.load(root: store.root) }
-        .onReceive(NotificationCenter.default.publisher(for: .smartCareFinished)) { _ in Task { await care.load(root: store.root) } }
-    }
-
-    private func friendlyDate(_ iso: String) -> String {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd'T'HH:mm"
-        guard let d = f.date(from: iso) else { return iso }
-        return relative(d.timeIntervalSince1970)
-    }
-}
-
 /// Renders the Markdown report (headings, bullets, numbered items, bold) without a web view.
 struct ReportSheet: View {
     @EnvironmentObject var care: CareStore

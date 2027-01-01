@@ -28,6 +28,7 @@ with a backup beside it.
 | Hostile repositories | Unattended `git` calls turn off hooks and `fsmonitor` |
 | Credentials in tool results | Values that look like credentials are masked before an MCP tool returns them. The security audit reports names, never values |
 | Microphone and Accessibility access | Only the separate dictation helper asks for them, so the assistant and the engine never inherit them |
+| Somebody else opening the panel | It is off by default, listens on `127.0.0.1` only and has no request that changes anything. Devices pair with a one-time code. Forwarded requests need the identity that Tailscale Serve adds, so Funnel and other tunnels are refused |
 | Tampered updates | The list of versions and each download carry an EdDSA signature that Sparkle checks before opening them, so access to this repository or its website is not enough to publish one. Bundled Python and Sparkle are pinned by SHA-256 |
 
 The masking is based on patterns and can miss an unusual secret.

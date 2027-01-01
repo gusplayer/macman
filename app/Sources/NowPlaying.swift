@@ -287,44 +287,60 @@ struct MediaProgress: View {
 }
 
 /// What is playing, with its controls. The picture and the title lead to the app.
-struct MediaCard: View {
-    let track: MediaTrack
+struct MediaPage: View {
+    let model: IslandModel
     let controller: IslandController
-    @State private var hover = false
+    static let height: CGFloat = 92
+    @Environment(\.accessibilityReduceMotion) private var calm
     private var video: IslandVideo { .shared }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Button { controller.openPlayer() } label: {
-                HStack(spacing: 10) {
-                    MediaArt(track: track, size: 42)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(track.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                        Text(video.problem ?? track.detail).font(.system(size: 11)).foregroundStyle(video.problem == nil ? .white.opacity(0.6) : .orange).lineLimit(1).minimumScaleFactor(0.85)
-                        if track.duration > 0 { MediaProgress(track: track) }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).onHover { hover = $0 }
-            .help(track.title + (track.app.isEmpty ? "" : L(". Abrir \(track.app)")))
-            .accessibilityLabel((track.playing ? L("Suena: ") : L("En pausa: ")) + track.title + (track.detail.isEmpty ? "" : ", " + track.detail) + (track.app.isEmpty ? "" : L(". Abrir \(track.app)")))
-            if video.searching { ProgressView().controlSize(.small).frame(width: 30, height: 36) }
-            else if video.isOpen || IslandMusic.shared.isOpen { control("pip.exit", L("Quitarlo de debajo de la isla"), true, size: 15) { controller.hang() } }
-            else { control("pip.enter", L("Dejarlo a la vista, bajo la isla"), true, size: 15) { controller.hang() } }
-            control("backward.fill", L("Anterior"), track.previous) { controller.media(.previous) }
-            control(track.playing ? "pause.fill" : "play.fill", track.playing ? L("Pausar") : L("Reproducir"), true, size: 17) { controller.media(track.playing ? .pause : .play) }
-            control("forward.fill", L("Siguiente"), track.next) { controller.media(.next) }
-        }
-        .padding(.leading, 6).padding(.trailing, 8)
-        .frame(height: IslandMetrics.media)
-        .background(.white.opacity(hover ? 0.14 : 0.08), in: .rect(cornerRadius: 12))
+        if let t = model.media { player(t) } else { Text("No suena nada").foregroundStyle(.white.opacity(0.5)).frame(maxWidth: .infinity).frame(height: Self.height) }
     }
 
-    private func control(_ icon: String, _ name: String, _ can: Bool, size: CGFloat = 13, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: icon).font(.system(size: size)).frame(width: 30, height: 36).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundStyle(.white.opacity(can ? 0.9 : 0.25)).disabled(!can).help(name).accessibilityLabel(name)
+    private func player(_ t: MediaTrack) -> some View {
+        HStack(spacing: 16) {
+            Button { controller.openPlayer() } label: {
+                ZStack { MediaArt(track: t, size: Self.height, corner: 0.14).id(t.artID).transition(.opacity) }
+                    .animation(calm ? nil : .easeInOut(duration: 0.35), value: t.artID)
+                    .scaleEffect(t.playing ? 1 : 0.92)          // it steps back when it is paused
+                    .animation(calm ? nil : .spring(response: 0.4, dampingFraction: 0.7), value: t.playing)
+            }
+            .buttonStyle(.island)
+            .help(t.app.isEmpty ? t.title : L("Abrir \(t.app)"))
+            .accessibilityLabel((t.playing ? L("Suena: ") : L("En pausa: ")) + t.title + (t.detail.isEmpty ? "" : ", " + t.detail) + (t.app.isEmpty ? "" : L(". Abrir \(t.app)")))
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: t.title).font(.system(size: 14, weight: .semibold)).lineLimit(1).help(t.title)
+                        Text(verbatim: video.problem ?? t.detail).font(.system(size: 11)).foregroundStyle(video.problem == nil ? .white.opacity(0.6) : .orange).lineLimit(1).minimumScaleFactor(0.85)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Spacer(minLength: 0)
+                    let hangs = video.isOpen || IslandMusic.shared.isOpen
+                    if video.searching { ProgressView().controlSize(.small).frame(width: 30, height: 30) }
+                    else { control(hangs ? "pip.exit" : "pip.enter", hangs ? L("Quitarlo de debajo de la isla") : L("Dejarlo a la vista, bajo la isla"), true, size: 14) { controller.hang() } }
+                }
+                Spacer(minLength: 0)
+                if t.duration > 0 { MediaProgress(track: t, thick: 4, seek: t.seek ? { NowPlaying.shared.seek(to: $0) } : nil) }
+                HStack(spacing: 18) {
+                    control("backward.fill", L("Anterior"), t.previous) { controller.media(.previous) }
+                    Button { controller.media(t.playing ? .pause : .play) } label: {
+                        Image(systemName: t.playing ? "pause.fill" : "play.fill").font(.system(size: 14, weight: .bold)).foregroundStyle(.black).contentTransition(.symbolEffect(.replace))
+                            .frame(width: 32, height: 32).background(.white, in: .circle).contentShape(Circle())
+                    }
+                    .buttonStyle(.island).help(t.playing ? L("Pausar") : L("Reproducir")).accessibilityLabel(t.playing ? L("Pausar") : L("Reproducir"))
+                    control("forward.fill", L("Siguiente"), t.next) { controller.media(.next) }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: Self.height)
+    }
+
+    private func control(_ icon: String, _ name: String, _ can: Bool, size: CGFloat = 15, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Image(systemName: icon).font(.system(size: size)).frame(width: 30, height: 30).contentShape(Rectangle()) }
+            .buttonStyle(.island).foregroundStyle(.white.opacity(can ? 0.9 : 0.25)).disabled(!can).help(name).accessibilityLabel(name)
     }
 }
 

@@ -13,14 +13,14 @@ struct PeekText: Equatable {
     var code = false
     var quotes = false                 // something of it was written in a session: not for others to see
 
-    static let width: CGFloat = 540, maxLines = 4, top: CGFloat = 40, bottom: CGFloat = 14, indent: CGFloat = 34
+    static let width: CGFloat = 540, maxLines = 4, top: CGFloat = 36, bottom: CGFloat = 14, indent: CGFloat = 46, end: CGFloat = 8
     var lines: Int { body.count == 1 ? Self.maxLines : 1 }
     var spoken: String { ([title] + body + [small].compactMap { $0 }).joined(separator: ". ") }
     /// Time to notice it and to read it.
     var seconds: Double { min(20, max(8, 3 + Double(body.reduce(0) { $0 + $1.count } + (small?.count ?? 0)) / 15)) }
 
     @MainActor func height(width: CGFloat) -> CGFloat {
-        let w = width - 2 * IslandMetrics.ear - 28 - Self.indent - 8
+        let w = width - 2 * IslandMetrics.ear - 36 - Self.indent - Self.end       // PeekCard's edges: 6 + 10 and 14 + 6
         func tall(_ s: String, _ font: NSFont, _ most: Int) -> CGFloat {
             let line = ceil(font.ascender - font.descender + font.leading)
             let box = (s as NSString).boundingRect(with: CGSize(width: w, height: 2000), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
@@ -55,43 +55,30 @@ extension PeekText {
 struct QuotedPeek: View {
     let peek: IslandPeek, text: PeekText
     let controller: IslandController
-    let press: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: peek.icon).font(.system(size: 18)).foregroundStyle(peek.color).frame(width: 24).accessibilityHidden(true)
+        PeekCard(peek: peek, controller: controller) {
+            HStack(alignment: .top, spacing: PeekText.indent - PeekIcon.size) {
+                PeekIcon(peek: peek).padding(.top, 9)
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(text.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).layoutPriority(1)
                         if let a = text.aside { RowLine(text: a, least: 40) }
+                        Spacer(minLength: 0)
+                        PeekEnd(peek: peek, controller: controller)
                     }
-                    Spacer(minLength: 0)
+                    .frame(height: PeekText.top)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(text.body.enumerated()), id: \.offset) { _, t in
+                            Text(verbatim: t).font(.system(size: text.code ? 11 : 12, weight: .medium, design: text.code ? .monospaced : .default)).lineLimit(text.lines)
+                        }
+                        if let s = text.small { Text(verbatim: s).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2) }
+                        Spacer(minLength: 0)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.trailing, PeekText.end)
                 }
-                .contentShape(Rectangle()).onTapGesture(perform: press)
-                IslandButton(peek.button, run: press)
-                PeekClose(controller: controller)
             }
-            .frame(height: PeekText.top)
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(text.body.enumerated()), id: \.offset) { _, t in
-                    Text(verbatim: t).font(.system(size: text.code ? 11 : 12, weight: .medium, design: text.code ? .monospaced : .default)).lineLimit(text.lines)
-                }
-                if let s = text.small { Text(verbatim: s).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2) }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, PeekText.indent).padding(.trailing, 8)
-            .contentShape(Rectangle()).onTapGesture(perform: press)
         }
-        .padding(.leading, 18).padding(.trailing, 10)
-    }
-}
-
-struct PeekClose: View {
-    let controller: IslandController
-    var body: some View {
-        Button { controller.dismissPeek() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).frame(width: 28, height: 28).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundStyle(.white.opacity(0.6)).accessibilityLabel("Descartar")
     }
 }
 

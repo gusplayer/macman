@@ -17,6 +17,7 @@ final class Router: ObservableObject {
     @Published var openRequest = 0 { didSet { MainWindow.raise() } }     // bump to open/raise the main window
     @Published var pendingQuestion: String?     // asked in the chat as soon as it shows
     @Published var showCloseIdle = false
+    var focusChat = false                       // opened by the user: ready to type
     @Published var adoptVoice = false           // the chat takes over what was asked with the voice
     @Published var triggerClean = false
     @Published var showReport = false
@@ -532,37 +533,6 @@ struct AlertsSheet: View {
 }
 
 /// The last few alerts on the home screen, with a way into the alert center.
-struct RecentAlertsCard: View {
-    @ObservedObject private var center = AlertCenter.shared
-    @ObservedObject private var router = Router.shared
-
-    var body: some View {
-        let recent = Array(center.history.filter { $0.level != "info" || $0.isResolved }.prefix(3))
-        if !recent.isEmpty {
-            Card {
-                HStack {
-                    Text("Avisos").font(.headline)
-                    Spacer()
-                    Button("Ver todos") { router.openAlerts() }.buttonStyle(.link)
-                }
-                ForEach(recent) { a in
-                    Button { router.openAlerts(focus: a.ts) } label: {
-                        HStack(alignment: .firstTextBaseline, spacing: DS.Space.s) {
-                            Image(systemName: a.isResolved ? "checkmark.circle" : a.category.icon)
-                                .foregroundStyle(a.uiLevel.color).frame(width: 16)
-                            Text(a.title).font(.callout).lineLimit(1)
-                            Spacer(minLength: DS.Space.s)
-                            Text(relative(a.ts)).font(DS.Typo.meta).foregroundStyle(.secondary).fixedSize()
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Close sleeping sessions (from the memory notification or the sessions screen)
 
 struct CloseIdleSheet: View {

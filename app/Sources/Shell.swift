@@ -108,7 +108,7 @@ struct ContentView: View {
             .panelBackdrop()
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
             .safeAreaInset(edge: .bottom) {
-                if let st = store.status {
+                if section != .home, let st = store.status {      // the home screen says it, bigger
                     HStack(spacing: 6) {
                         Image(systemName: st.level.symbol).foregroundStyle(st.level.color)
                         Text(st.title).font(.caption)
@@ -147,7 +147,7 @@ struct ContentView: View {
             .toolbar {
                 ToolbarItemGroup {
                     Button { store.refreshFull() } label: { Label("Actualizar", systemImage: "arrow.clockwise") }
-                    Button { withAnimation(.snappy) { router.showChat.toggle() } } label: {
+                    Button { router.focusChat = !router.showChat; withAnimation(.snappy) { router.showChat.toggle() } } label: {
                         Label("Asistente", systemImage: "bubble.left.and.text.bubble.right")
                     }
                     .keyboardShortcut("k", modifiers: .command)
@@ -232,206 +232,6 @@ struct ContentView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: n) { try? await Task.sleep(for: .seconds(n.ok ? 3 : 7)); if !Task.isCancelled { withAnimation { store.notice = nil } } }
             }
-        }
-    }
-}
-
-// MARK: - Home
-
-/// What the user should do right now, as one button.
-struct PrimaryAction {
-    let title: String
-    let icon: String
-    let run: () -> Void
-}
-
-struct HomeView: View {
-    @EnvironmentObject var store: Store
-    @EnvironmentObject var care: CareStore
-    @ObservedObject private var router = Router.shared
-    @State private var showAllAdvice = false
-
-    var primary: PrimaryAction? {
-        guard let h = store.health else { return nil }
-        let sleeping = (store.full?.agents.sessions ?? []).filter(\.isCloseable)
-        if h.diskLevel > .ok {
-            return PrimaryAction(title: L("Liberar espacio"), icon: "internaldrive") { router.open(.space); router.triggerClean = true }
-        }
-        if h.memory.pressure != "normal" && !sleeping.isEmpty {
-            let mb = sleeping.reduce(0) { $0 + $1.totalMemMB }
-            return PrimaryAction(title: L("Cerrar sesiones dormidas (\(fmtMem(mb)))"), icon: "moon.zzz") { router.showCloseIdle = true }
-        }
-        if h.memory.pressure != "normal" {
-            return PrimaryAction(title: L("Ver qué consume"), icon: "gauge.with.dots.needle.67percent") { router.open(.performance) }
-        }
-        return nil
-    }
-
-    var body: some View {
-        if let h = store.health, let st = store.status {
-            VStack(alignment: .leading, spacing: 18) {
-                StatusBanner(status: st, action: primary)
-                NotificationsOffCard()
-                IslandInvite()
-                PausedStrip(boxed: true)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 14)], spacing: 14) {
-                    Tile(title: L("Velocidad"), icon: "gauge.with.dots.needle.67percent", level: speedLevel(h),
-                         value: [L("Bien"), L("Exigido"), L("Al límite")][speedLevel(h).rawValue],
-                         detail: L("Memoria \(h.memoryUsedText) · procesador \(cpuState(h))")) { router.open(.performance) }
-                    Tile(title: L("Espacio"), icon: "internaldrive", level: h.diskLevel,
-                         value: L("\(fmtDisk(h.disk_gb.free)) libres"), detail: L("de \(fmtDisk(h.disk_gb.total))")) { router.open(.space) }
-                    Tile(title: L("Protección"), icon: "lock.shield", level: protectionLevel,
-                         value: protectionText, detail: protectionDetail) { router.open(.protection) }
-                }
-                ScanCard()
-                SmartCareCard()
-                if let a = store.full?.agents, !a.sessions.isEmpty {
-                    Card {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .center, spacing: DS.Space.l) {
-                                AgentsSummaryInline(agents: a).fixedSize()
-                                Divider().frame(height: 40)
-                                LimitsStrip().fixedSize()
-                                Spacer(minLength: DS.Space.l)
-                                Button("Ver sesiones") { router.open(.agents) }
-                            }
-                            VStack(alignment: .leading, spacing: DS.Space.m) {
-                                AgentsSummaryInline(agents: a)
-                                HStack(alignment: .center) {
-                                    LimitsStrip()
-                                    Spacer(minLength: DS.Space.l)
-                                    Button("Ver sesiones") { router.open(.agents) }
-                                }
-                            }
-                        }
-                    }
-                }
-                if ScanStore.shared.result == nil, let advice = store.full?.advice, !advice.isEmpty {      // the scan has them too
-                    Card(title: L("Lo que te recomiendo")) {
-                        ForEach(showAllAdvice ? advice : Array(advice.prefix(3))) { a in
-                            AdviceRow(item: a)
-                            if a.id != (showAllAdvice ? advice : Array(advice.prefix(3))).last?.id { Divider() }
-                        }
-                        if advice.count > 3 {
-                            Button(showAllAdvice ? "Ver menos" : "Ver las \(advice.count) recomendaciones") { withAnimation(.snappy) { showAllAdvice.toggle() } }
-                                .buttonStyle(.link)
-                        }
-                    }
-                }
-                RecentAlertsCard()
-            }
-            .task { await loadProtection() }
-        }
-    }
-
-    // protection summary: from the latest Smart Care report, or a fresh audit once per launch
-    @State private var security: [String: Int]?
-    // The same numbers as the Smart Care report when there is one; a fresh audit otherwise.
-    private var counts: [String: Int]? { care.latest?.security?.counts ?? security }
-    private var protectionLevel: Level {
-        guard let s = counts else { return .ok }
-        return (s["high"] ?? 0) > 0 || (s["medium"] ?? 0) > 0 ? .busy : .ok
-    }
-    private var protectionText: String {
-        guard let s = counts else { return L("Revisando…") }
-        let high = s["high"] ?? 0, med = s["medium"] ?? 0
-        return high > 0 ? L("\(high) \(high == 1 ? L("cosa") : L("cosas")) que revisar") : (med > 0 ? L("\(med) mejoras posibles") : L("Todo en orden"))
-    }
-    private var protectionDetail: String {
-        guard let s = counts, (s["high"] ?? 0) > 0 else { return L("Sistema, red, claves y agentes") }
-        return L("Importantes · sistema, red, claves y agentes")
-    }
-    private func loadProtection() async {
-        if care.latest == nil { await care.load(root: store.root) }
-        guard security == nil, care.latest?.security == nil else { return }
-        let root = store.root
-        let data = await Task.detached { Store.run(root, ["security"]) }.value
-        if let data, let a = try? JSONDecoder().decode(Audit.self, from: data) { security = a.counts }
-    }
-}
-
-struct AdviceRow: View {
-    @EnvironmentObject var store: Store
-    @ObservedObject private var router = Router.shared
-    let item: AdviceItem
-    @State private var confirmStop = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: item.symbol)
-                .foregroundStyle(item.color)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(item.title).font(.callout.weight(.semibold))
-                    if let i = item.impact { Chip(text: i, color: .teal) }
-                }
-                Text(item.text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 8)
-            actionButton
-        }
-        .padding(.vertical, 4)
-        .confirmationDialog("¿Detener lo que quedó corriendo?", isPresented: $confirmStop) {
-            Button("Detener") { Task { await store.stop(pids: item.args?.pids ?? [], starts: item.args?.starts) } }
-            Button("Cancelar", role: .cancel) {}
-        } message: { Text("Se cierra de forma ordenada. Si lo necesitas, se vuelve a abrir desde su proyecto.") }
-    }
-
-    @ViewBuilder private var actionButton: some View {
-        switch item.action {
-        case "close-idle": Button("Cerrar sesiones…") { router.showCloseIdle = true }
-        case "stop": Button("Detener…") { confirmStop = true }
-        case "clean": Button("Liberar espacio") { router.open(.space); router.triggerClean = true }
-        case "open":
-            if let s = item.args?.section.flatMap(Section.init(rawValue:)) { Button("Ver") { router.open(s) } }
-        default:
-            Button(item.action == "setting" ? "¿Cómo lo hago?" : "Ayúdame") {
-                router.pendingQuestion = item.question
-                router.showChat = true
-            }
-        }
-    }
-}
-
-struct Tile: View {
-    let title: String
-    let icon: String
-    let level: Level
-    let value: String
-    let detail: String
-    let open: () -> Void
-    @State private var hover = false
-    var body: some View {
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label(title, systemImage: icon).font(DS.Typo.section).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer()
-                    StatusMark(level: level)
-                }
-                Text(value).font(DS.Typo.metric).lineLimit(1).minimumScaleFactor(0.8)
-                Text(detail).font(DS.Typo.meta).foregroundStyle(.secondary).lineLimit(2)
-            }
-            .padding(DS.Space.l)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .surface()
-            .overlay(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous).strokeBorder(hover ? level.color.opacity(0.5) : .clear, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
-    }
-}
-
-struct AgentsSummaryInline: View {
-    let agents: Agents
-    var body: some View {
-        let idle = agents.sessions.filter(\.isIdle).count
-        StatRow(spacing: DS.Space.l) {
-            Stat(value: "\(agents.sessions.count)", label: L("sesiones de IA"))
-            Stat(value: "\(agents.sessions.filter(\.isWorking).count)", label: L("trabajando"))
-            Stat(value: "\(idle)", label: L("dormidas"), color: idle > 0 ? .orange : .primary)
-            Stat(value: fmtMem(agents.sessions.reduce(0) { $0 + $1.totalMemMB }), label: L("de memoria"))
         }
     }
 }

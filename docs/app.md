@@ -10,11 +10,15 @@ at both sides of it; on other displays it is a small pill.
 
 | State | When | What it shows |
 |---|---|---|
-| Closed | Always, or only when something happens | Up to three gauges on each side |
-| Notice | A session needs you or finished, or the Mac has a warning | What it asks or did, and a button |
-| Open | You hover or click | Gauges, sessions, tools and the most useful next step |
+| Closed | Always, or only when something happens | One thing at a time; anything else in small capsules beside it |
+| Notice | A session needs you or finished, or the Mac has a warning | What it asks or did; press anywhere on it |
+| Open | You hover, click or swipe down | One page: sessions, your Mac, your time or what is playing |
 | Dictating | While you speak | The words as they are recognized |
 
+- **Closed**, it shows the first of these that is going on: a critical problem, sessions waiting for you, a pomodoro, what is
+  playing, your other sessions. Memory, processor, disk and battery only appear when something is wrong. If you prefer to see the
+  gauges all the time, up to three on each side: Settings → Island → When closed, show → Always the measures.
+- **Two fingers** on the trackpad: sideways to turn the page, down to open the island, up to close it or put a notice away.
 - Gauges, tools, order and faces can be changed, by dragging or by asking the assistant.
 - Profiles (normal, coding, meeting, battery) each remember their own settings.
 - **Pomodoro**: a work timer with breaks (25 + 5, 50 + 10 or 15 + 3 minutes, and a longer break every four). The closed
@@ -25,13 +29,13 @@ at both sides of it; on other displays it is a small pill.
 - **Calls**: when an app keeps the microphone open for more than 3 seconds, the island marks it, hides what your sessions wrote
   and offers a button that mutes the microphone for the whole Mac. Macman never opens the microphone for this. It unmutes
   what it muted when the call ends or when you quit.
-- **Your time**: the button shows how long you have been at the Mac today and opens the last 7 days by the hour: green
+- **Your time**: a page with how long you have been at the Mac today and the last 7 days by the hour: green
   while you used it, gray for breaks (over 5 minutes without touching anything). Hover for the exact times. After about three
   months it becomes a square per day: the greener, the longer (under 2 h, 4 h, 6 h, and more).
-- While something plays (Spotify, a YouTube tab, most players), it shows the cover, and when open the title
+- While something plays (Spotify, a YouTube tab, most players), it shows the cover, and a page with the title
   and controls. Turn it off in Settings → Island → What is playing. It relies on a private macOS interface, so a
   future version of macOS may stop it from working.
-- A button on that card keeps the song in view under the island, in three sizes: cover, artist, album,
+- A button on that page keeps the song in view under the island, in three sizes: cover, artist, album,
   controls and a progress bar you can drag. The moving bars are decoration; Macman does not listen to the sound.
 - With a YouTube video in Safari or a Chromium browser, the same button moves the video there, and another
   sends it back to its tab. macOS asks once for permission to control the browser. It is YouTube's embedded
@@ -45,7 +49,7 @@ at both sides of it; on other displays it is a small pill.
 - **AI limits**: the account card shows the fullest account among those with sessions open, when it runs out or resets, and how
   many sessions depend on it. Press it to see all your accounts. Macman tells you when an account that was nearly full has room again.
 - **Keyboard**: turn on a shortcut in Settings → Island to open the island (⌃⌥⌘I) or go to the next session that waits (⌃⌥⌘J).
-  Inside, the arrows and Return pick a session, numbers press the buttons, and Escape closes it.
+  Inside, up and down pick a session and Return goes to it, left and right turn the page, numbers press the buttons, and Escape closes it.
 - Closing an app, restarting and shutting down need a second click.
 - The island never takes keyboard focus, unless you open it with its shortcut.
 

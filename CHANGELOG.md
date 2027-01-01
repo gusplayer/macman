@@ -1,9 +1,21 @@
 # Changelog
 
-## 1.3.0 (2026-12-31)
+## 1.3.0 (2027-01-01)
 
 - **It updates itself**: from this version on, the downloaded app looks for a new one once a day and checks its signature
   before installing it. You can turn it off in Settings → General. A copy that you build yourself never looks for updates.
+- **A calmer island**: closed, it shows one thing at a time (your AI sessions, the pomodoro or what is playing), with anything else in
+  small capsules beside it. A gauge only appears when something is wrong. The old view is in Settings → Island → When closed, show.
+- **Pages in the open island**: sessions, your Mac, your time and what is playing. Swipe with two fingers to turn the page, down to
+  open it, up to close it or put a notice away.
+- **Simpler notices**: an icon, a title and a line, and you can press anywhere on them.
+- **A panel for your other devices**, off by default: `mac-care panel on` shows your AI sessions, limits, the state of the Mac and its
+  alerts in a web page you open from your phone through a private network such as Tailscale. It only looks. `mac-care summary` prints
+  exactly what it lets out: no conversations, commands, folders or emails, and projects go under an alias.
+- **A calmer home screen**: how your Mac is, with one button; three figures; one list of what to improve; and what is going on.
+  Each problem shows once.
+- **A cleaner assistant**: only the conversation and the box to type in, with the account and the model in one menu. It says what
+  it is looking at while it works, and its answers can be copied. ⌘K opens it ready to type.
 - **Notices that say something**: what the session asks, which command wants permission, and what it did when it finished. If
   an error or a usage limit stopped it, the notice is orange and says which, and when it resumes.
 - **Notices you do not miss**: a question comes back after 5 minutes and a permission after one, and when you return to the
@@ -19,7 +31,7 @@
 - **Settings → Island** in the order they matter.
 - Fixed: a task with a question in the middle, or one that left a command running, did not say when it finished; notices stayed
   too long and did not show over a full-screen app.
-- **Your time in the island**: a button with today's hours that opens the last days by the hour, with your breaks, and after about
+- **Your time in the island**: a page with today's hours and the last days by the hour, with your breaks, and after about
   three months a square per day, like GitHub's.
 - **True black**: in dark mode the app is as black as the island.
 

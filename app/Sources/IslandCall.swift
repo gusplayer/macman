@@ -224,7 +224,7 @@ extension IslandController {
     func heardAgain() {
         let can = CallWatch.shared.call?.muted != nil
         interrupt(IslandPeek(icon: "mic.fill", color: .orange, title: L("Te pueden oír"), detail: can ? L("El micrófono ya no está silenciado") : L("La llamada cambió a un micrófono que no se puede silenciar desde aquí"),
-                             button: can ? L("Silenciar") : L("Entendido"), stillTrue: { can ? CallWatch.shared.call?.muted == false : CallWatch.shared.call != nil }) {
+                             button: can ? L("Silenciar") : L("Entendido"), acts: true, stillTrue: { can ? CallWatch.shared.call?.muted == false : CallWatch.shared.call != nil }) {
             if CallWatch.shared.call?.muted == false { CallWatch.shared.toggle() }
         }, seconds: 12)
     }

@@ -94,9 +94,16 @@ private struct Block: View {
 /// A light band sweeping across the placeholders (still, with Reduce Motion on).
 private struct Shimmer: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var on = true
+    var strength: CGFloat = 0.06
     func body(content: Content) -> some View {
-        content.overlay { if !reduceMotion { SweepingBand().mask(content).allowsHitTesting(false) } }
+        content.overlay { if on && !reduceMotion { SweepingBand(strength: strength).mask(content).allowsHitTesting(false).accessibilityHidden(true) } }
     }
+}
+
+extension View {
+    /// The same light over something real that is being worked on.
+    func sweeping(_ on: Bool, strength: CGFloat = 0.45) -> some View { modifier(Shimmer(on: on, strength: strength)) }
 }
 
 // MARK: - Animations that never end
@@ -123,13 +130,16 @@ class EndlessView: NSView {
 }
 
 private struct SweepingBand: NSViewRepresentable {
-    func makeNSView(context: Context) -> Band { Band() }
+    let strength: CGFloat
+    func makeNSView(context: Context) -> Band { Band(strength) }
     func updateNSView(_ v: Band, context: Context) {}
 
     final class Band: EndlessView {
         private let light = CAGradientLayer()
-        override init(frame: NSRect) {
-            super.init(frame: frame)
+        private let strength: CGFloat
+        init(_ s: CGFloat) {
+            strength = s
+            super.init(frame: .zero)
             light.startPoint = CGPoint(x: 0, y: 0.5); light.endPoint = CGPoint(x: 1, y: 0.5)
             layer?.masksToBounds = true
             layer?.addSublayer(light)
@@ -138,7 +148,7 @@ private struct SweepingBand: NSViewRepresentable {
 
         override func paint() {
             let c = NSColor.labelColor
-            light.colors = [c.withAlphaComponent(0).cgColor, c.withAlphaComponent(0.06).cgColor, c.withAlphaComponent(0).cgColor]
+            light.colors = [c.withAlphaComponent(0).cgColor, c.withAlphaComponent(strength).cgColor, c.withAlphaComponent(0).cgColor]
         }
         override func place() {
             let w = bounds.width

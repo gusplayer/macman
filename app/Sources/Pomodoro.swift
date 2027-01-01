@@ -172,7 +172,7 @@ extension IslandController {
                 _ = self?.openByVoice(.pomodoro)
             }, seconds: 12)
         } else {
-            show(IslandPeek(icon: "timer", color: p.color, title: L("Se acabó el descanso"), detail: L("Empieza el siguiente cuando quieras"), button: L("Empezar"), insists: true, stillTrue: { [weak self] in self?.model.pomodoro == p }) { [weak self] in
+            show(IslandPeek(icon: "timer", color: p.color, title: L("Se acabó el descanso"), detail: L("Empieza el siguiente cuando quieras"), button: L("Empezar"), insists: true, acts: true, stillTrue: { [weak self] in self?.model.pomodoro == p }) { [weak self] in
                 // it may be pressed late, with another one already going
                 if self?.model.pomodoro == p { self?.changePomodoro { $0.resume() } }
             }, seconds: 20)
@@ -184,22 +184,36 @@ extension IslandController {
 struct PomodoroCell: View {
     let p: Pomodoro
     var body: some View {
+        HStack(spacing: 4) { PomodoroRing(p: p, size: 14); PomodoroMinutes(p: p) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(p.title + ", " + L("quedan \(p.minutes()) min") + (p.paused ? ", " + L("En pausa").lowercased() : ""))
+            .frame(width: IslandMetrics.pomodoroCell, alignment: .leading)
+    }
+}
+
+/// Drawn once a minute, like the minutes.
+struct PomodoroRing: View {
+    let p: Pomodoro, size: CGFloat
+    var body: some View {
+        TimelineView(.periodic(from: p.ticks, by: 60)) { _ in
+            ZStack {
+                Circle().stroke(.white.opacity(0.2), lineWidth: size / 7)
+                Circle().trim(from: 0, to: p.remaining() / p.length).stroke(p.color, style: StrokeStyle(lineWidth: size / 7, lineCap: .round)).rotationEffect(.degrees(-90))
+                // the shape tells work from rest, not only the color
+                if p.paused || p.phase != .focus { Image(systemName: p.icon).font(.system(size: size * 0.43)).foregroundStyle(p.color) }
+            }
+            .frame(width: size, height: size)
+        }
+    }
+}
+
+struct PomodoroMinutes: View {
+    let p: Pomodoro
+    var body: some View {
         TimelineView(.periodic(from: p.ticks, by: 60)) { _ in
             let min = p.minutes()
-            HStack(spacing: 4) {
-                ZStack {
-                    Circle().stroke(.white.opacity(0.2), lineWidth: 2)
-                    Circle().trim(from: 0, to: p.remaining() / p.length).stroke(p.color, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
-                    // the shape tells work from rest, not only the color
-                    if p.paused || p.phase != .focus { Image(systemName: p.icon).font(.system(size: 6)).foregroundStyle(p.color) }
-                }
-                .frame(width: 14, height: 14)
-                Text(verbatim: "\(min) min").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.paused ? .white.opacity(0.6) : p.color).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(p.title + ", " + L("quedan \(min) min") + (p.paused ? ", " + L("En pausa").lowercased() : ""))
+            Text(verbatim: "\(min) min").font(.system(size: 11, weight: .semibold)).foregroundStyle(p.paused ? .white.opacity(0.6) : p.color).lineLimit(1).minimumScaleFactor(0.7).rolls(min)
         }
-        .frame(width: IslandMetrics.pomodoroCell, alignment: .leading)
     }
 }
 

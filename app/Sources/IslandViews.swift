@@ -20,6 +20,24 @@ struct IslandShape: Shape {
     }
 }
 
+/// Its sides and its foot, for a hairline: the top is the edge of the screen. One plain color, because a gradient
+/// is painted again, by the processor, on every frame in which the island changes size.
+struct IslandEdge: Shape {
+    var bottom: CGFloat
+    var animatableData: CGFloat { get { bottom } set { bottom = newValue } }
+    func path(in r: CGRect) -> Path {
+        let e = IslandMetrics.ear, b = min(bottom, r.height / 2), top = r.minY + e
+        return Path { p in
+            p.move(to: CGPoint(x: r.minX + e, y: top))
+            p.addLine(to: CGPoint(x: r.minX + e, y: r.maxY - b))
+            p.addQuadCurve(to: CGPoint(x: r.minX + e + b, y: r.maxY), control: CGPoint(x: r.minX + e, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX - e - b, y: r.maxY))
+            p.addQuadCurve(to: CGPoint(x: r.maxX - e, y: r.maxY - b), control: CGPoint(x: r.maxX - e, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX - e, y: top))
+        }
+    }
+}
+
 struct IslandRoot: View {
     let surface: IslandSurface
     let model: IslandModel
@@ -27,18 +45,21 @@ struct IslandRoot: View {
     let store: Store
 
     var body: some View {
+        let shape = IslandShape(bottom: surface.mode == .compact ? 10 : 24)
         VStack(spacing: 0) {
             if surface.mode != .hidden {
                 ZStack(alignment: .top) {
-                    IslandShape(bottom: surface.mode == .compact ? 10 : 22).fill(.black)
+                    shape.fill(.black)
                     VStack(spacing: 0) {
-                        bar.frame(height: surface.geo.barHeight)
+                        bar.frame(height: strip)
                         content
                     }
                     .padding(.horizontal, IslandMetrics.ear)
                 }
                 .frame(width: surface.size.width, height: surface.size.height, alignment: .top)
-                .clipShape(IslandShape(bottom: surface.mode == .compact ? 10 : 22))
+                // over a black window the island still has an edge
+                .overlay { IslandEdge(bottom: surface.mode == .compact ? 10 : 24).stroke(.white.opacity(0.13), lineWidth: 2).opacity(surface.mode == .compact ? 0 : 1).allowsHitTesting(false) }
+                .clipShape(shape)
                 .transition(.opacity)
             }
             Spacer(minLength: 0)
@@ -53,8 +74,11 @@ struct IslandRoot: View {
     /// The strip at the height of the menu bar: a wing on each side of the notch.
     private var bar: some View {
         HStack(spacing: 0) {
-            if surface.mode == .expanded {        // the cards below already have the figures
-                SummaryBar(model: model, controller: controller, notch: surface.geo.notch.width)
+            if surface.mode == .expanded {        // the pages below already have the figures
+                IslandTabs(model: model, controller: controller, notch: surface.geo.notch.width).transition(.reveal)
+            } else if model.prefs.simple {
+                // a notice comes alone: what was there is not what matters now
+                if surface.mode != .peek { SimpleBar(model: model).transition(.opacity.animation(IslandMotion.fade)) }
             } else {
                 if let t = model.media {
                     MediaArt(track: t, size: IslandMetrics.mediaCell).padding(.trailing, model.prefs.left.isEmpty && model.pomodoro == nil ? 0 : IslandMetrics.between)
@@ -68,7 +92,8 @@ struct IslandRoot: View {
                 if let t = model.media { MediaWave(playing: t.playing).frame(width: IslandMetrics.mediaCell).padding(.leading, model.prefs.right.isEmpty && model.call == nil ? 0 : IslandMetrics.between) }
             }
         }
-        .padding(.horizontal, surface.mode == .expanded ? 14 : IslandMetrics.edge)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, surface.mode == .expanded ? 10 : IslandMetrics.edge)
         .contentShape(Rectangle())
         .onTapGesture { controller.tapBar(surface) }
         .accessibilityElement(children: .contain)
@@ -76,12 +101,16 @@ struct IslandRoot: View {
         .opacity((surface.mode == .dictation || surface.mode == .reply) && surface.geo.notch.width == 0 ? 0 : 1)
     }
 
+    private var strip: CGFloat { IslandMetrics.bar(surface.mode, model, notch: surface.geo.notch, bar: surface.geo.barHeight) }
+    /// What there is under the strip once the island has its size.
+    private var room: CGSize { CGSize(width: max(0, surface.size.width - 2 * IslandMetrics.ear), height: max(0, surface.size.height - strip)) }
+
     @ViewBuilder private var content: some View {
         switch surface.mode {
-        case .peek: if let a = model.peek?.ask, model.peek?.veiled == false { AskCard(item: a, controller: controller).id(a.id).transition(.opacity) } else if let p = model.peek { PeekView(peek: p, controller: controller).transition(.opacity) }
-        case .dictation: DictationHUD(model: model, controller: controller).transition(.opacity)
-        case .expanded: ExpandedView(model: model, controller: controller, store: store).transition(.opacity)
-        case .reply: if let r = model.reply { ReplyView(reply: r, controller: controller).transition(.opacity) }
+        case .peek: if let a = model.peek?.ask, model.peek?.veiled == false { AskCard(item: a, controller: controller).settled(room).id(a.id).transition(.opacity) } else if let p = model.peek { PeekView(peek: p, controller: controller).settled(room).id(p.id).transition(.reveal) }
+        case .dictation: DictationHUD(model: model, controller: controller).settled(room).transition(.reveal)
+        case .expanded: ExpandedView(model: model, controller: controller, store: store).settled(room).transition(.reveal)
+        case .reply: if let r = model.reply { ReplyView(reply: r, controller: controller).settled(room).transition(.reveal) }
         case .hidden, .compact: EmptyView()
         }
     }
@@ -107,33 +136,25 @@ struct WingView: View {
     var body: some View {
         switch wing {
         case .sessions: sessions
-        case .memory: gauge("RAM", "memorychip", live.memTotalGB > 0 ? live.memUsedGB / live.memTotalGB : 0, live.memLevel, L("Memoria RAM usada"))
-        case .cpu: gauge("CPU", "cpu", live.cpuPct.map { Double($0) / 100 }, live.cpuLevel, L("Procesador"))
-        case .disk: gauge("SSD", "internaldrive", live.diskTotalGiB > 0 ? 1 - live.diskFreeGiB / live.diskTotalGiB : nil, live.diskLevel, L("Disco ocupado"))
-        case .battery:
-            let charging = live.battery?.charging == true, low = (live.battery?.pct ?? 100) <= 15 && !charging
-            // it is the charge that is left: a full battery is the relaxed one
-            gauge(L("Bat."), charging ? "bolt.fill" : "battery.75percent", live.battery.map { Double($0.pct) / 100 }, low ? .busy : .ok, L("Batería"),
-                  load: 1 - Double(live.battery?.pct ?? 100) / 100)
+        case .memory, .cpu, .disk, .battery: gauge(GaugeReading(wing, model))
         // no percentage, so no face
         case .swap: item("arrow.triangle.swap", String(format: "%.1f GB", live.swapGB), .ok, "Swap")
         case .network: item("arrow.down", fmtRate(live.netDown), .ok, L("Descarga"))
         }
     }
 
-    @ViewBuilder private func gauge(_ short: String, _ icon: String, _ part: Double?, _ level: Level, _ name: String, load: Double? = nil) -> some View {
-        let value = part.map { "\(Int(($0 * 100).rounded()))%" } ?? "–", mood = Mood(level, load: load ?? part ?? 0, faces: model.prefs.faces)
-        if model.prefs.style == .icon { item(icon, value, level, name) } else {
+    @ViewBuilder private func gauge(_ g: GaugeReading) -> some View {
+        if model.prefs.style == .icon { item(g.icon, g.value, g.level, g.name) } else {
             HStack(spacing: 3) {
-                Text(mood.face).font(.system(size: 14)).fixedSize()
+                Text(g.mood.face).font(.system(size: 14)).fixedSize()
                 VStack(alignment: .leading, spacing: -1) {
-                    Text(short).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
-                    if model.prefs.style == .face { Text(value).font(.system(size: 11, weight: .semibold)).foregroundStyle(level == .ok ? .white : level.color) }
+                    Text(g.short).font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
+                    if model.prefs.style == .face { Text(g.value).font(.system(size: 11, weight: .semibold)).foregroundStyle(g.level == .ok ? .white : g.level.color) }
                 }
                 .lineLimit(1).minimumScaleFactor(0.7)      // 100% fits where 99% does
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(name), \(value), \(mood.words)")
+            .accessibilityLabel("\(g.name), \(g.value), \(g.mood.words)")
         }
     }
 
@@ -147,56 +168,151 @@ struct WingView: View {
         .accessibilityLabel("\(name), \(value), \(level.spoken)")
     }
 
-    @ViewBuilder private var sessions: some View {
-        let (n, kind) = model.count, shown = model.shownProviders, done = model.done.count, bad = model.doneBadly
+    private var sessions: some View {
         HStack(spacing: 4) {
-            HStack(spacing: 2) {
-                if shown.contains(.claude) { ProviderBadge(isCodex: false, size: 15) }
-                if shown.contains(.codex) { ProviderBadge(isCodex: true, size: 15) }
-            }
-            .opacity(kind == .open ? 0.5 : 1)
-            .overlay(alignment: .bottomTrailing) {        // some answer is ready
-                if done > 0 { Image(systemName: bad ? "exclamationmark.circle.fill" : "checkmark.circle.fill").font(.system(size: 8)).foregroundStyle(.black, bad ? .orange : .green).background(.black, in: .circle).offset(x: 3, y: 2) }
-            }
-            // the color says what is counted; blue: they wait for the user; white: at work; green: finished; dimmed: only open
+            SessionLogos(model: model, size: 15)
             VStack(alignment: .leading, spacing: -1) {
                 Text("LLM").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
-                Text("\(n)").font(.system(size: 11, weight: .semibold)).foregroundStyle(kind == .waiting ? Color.waits : (kind == .busy ? .white : (kind == .done ? (bad ? .orange : .green) : Color.white.opacity(0.6))))
+                Text("\(model.count.n)").font(.system(size: 11, weight: .semibold)).foregroundStyle(model.countColor).rolls(model.count.n)
             }
             .lineLimit(1).fixedSize()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([L("\(n) sesiones de IA esperan tu respuesta"), L("\(n) sesiones de IA trabajando"), L("\(n) sesiones de IA terminaron"),
-                             L("\(n) sesiones de IA abiertas, sin actividad")][kind == .waiting ? 0 : (kind == .busy ? 1 : (kind == .done ? 2 : 3))]
-                            + (done > 0 && kind != .done ? L("; \(done) terminaron") : "") + (bad ? L("; alguna se detuvo por un error") : ""))
+        .accessibilityLabel(model.spokenCount)
+    }
+}
+
+/// A measure of the Mac that is a part of a whole.
+@MainActor
+struct GaugeReading {
+    let short: String, icon: String, name: String, value: String, level: Level, mood: Mood
+
+    init(_ w: IslandWing, _ model: IslandModel) {
+        let live = LiveStats.shared
+        var part: Double?, load: Double?
+        switch w {
+        case .cpu: (short, icon, name, level, part) = ("CPU", "cpu", L("Procesador"), live.cpuLevel, live.cpuPct.map { Double($0) / 100 })
+        case .disk: (short, icon, name, level, part) = ("SSD", "internaldrive", L("Disco ocupado"), live.diskLevel, live.diskTotalGiB > 0 ? 1 - live.diskFreeGiB / live.diskTotalGiB : nil)
+        case .battery:
+            let b = live.battery
+            (short, icon, name, part) = (L("Bat."), b?.charging == true ? "bolt.fill" : "battery.75percent", L("Batería"), b.map { Double($0.pct) / 100 })
+            level = (b?.pct ?? 100) <= 15 && b?.charging != true ? .busy : .ok
+            load = 1 - Double(b?.pct ?? 100) / 100          // it is the charge that is left: a full battery is the relaxed one
+        default: (short, icon, name, level, part) = ("RAM", "memorychip", L("Memoria RAM usada"), live.memLevel, live.memTotalGB > 0 ? live.memUsedGB / live.memTotalGB : 0)
+        }
+        value = part.map { "\(Int(($0 * 100).rounded()))%" } ?? "–"
+        mood = Mood(level, load: load ?? part ?? 0, faces: model.prefs.faces)
+    }
+}
+
+/// Whose sessions are counted, with a mark when some answer is ready.
+struct SessionLogos: View {
+    let model: IslandModel, size: CGFloat
+    var body: some View {
+        let shown = model.shownProviders, bad = model.doneBadly
+        HStack(spacing: 2) {
+            if shown.contains(.claude) { ProviderBadge(isCodex: false, size: size) }
+            if shown.contains(.codex) { ProviderBadge(isCodex: true, size: size) }
+        }
+        .opacity(model.count.kind == .open ? 0.5 : 1)
+        .overlay(alignment: .bottomTrailing) {
+            if !model.done.isEmpty { Image(systemName: bad ? "exclamationmark.circle.fill" : "checkmark.circle.fill").font(.system(size: 8)).foregroundStyle(.black, bad ? .orange : .green).background(.black, in: .circle).offset(x: 3, y: 2).transition(.pop()) }
+        }
+        .animation(IslandMotion.page, value: model.done.isEmpty)
+    }
+}
+
+extension IslandModel {
+    /// The color says what is counted; blue: they wait for the user; white: at work; green: finished; dimmed: only open.
+    var countColor: Color {
+        switch count.kind {
+        case .waiting: return .waits
+        case .busy: return .white
+        case .done: return doneBadly ? .orange : .green
+        case .open: return .white.opacity(0.6)
+        }
+    }
+    var spokenCount: String {
+        let (n, kind) = count
+        return [L("\(n) sesiones de IA esperan tu respuesta"), L("\(n) sesiones de IA trabajando"), L("\(n) sesiones de IA terminaron"),
+                L("\(n) sesiones de IA abiertas, sin actividad")][kind == .waiting ? 0 : (kind == .busy ? 1 : (kind == .done ? 2 : 3))]
+            + (!done.isEmpty && kind != .done ? L("; \(done.count) terminaron") : "") + (doneBadly ? L("; alguna se detuvo por un error") : "")
     }
 }
 
 // MARK: - One event
 
+/// One thing at a time: what it is, in a circle of its color, and two lines. All of it can be pressed; two
+/// fingers up put it away.
 struct PeekView: View {
     let peek: IslandPeek
     let controller: IslandController
-    var body: some View { if let t = peek.text { QuotedPeek(peek: peek, text: t, controller: controller, press: press) } else { plain } }
+    var body: some View { if let t = peek.text { QuotedPeek(peek: peek, text: t, controller: controller) } else { plain } }
     private var plain: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: peek.icon).font(.system(size: 18)).foregroundStyle(peek.color).frame(width: 24).accessibilityHidden(true)
+        PeekCard(peek: peek, controller: controller) {
+            HStack(spacing: 12) {
+                PeekIcon(peek: peek)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(peek.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    Text(peek.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    Text(peek.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                PeekEnd(peek: peek, controller: controller)
             }
-            .contentShape(Rectangle())
-            .onTapGesture { press() }              // the text too, not only the button
-            IslandButton(peek.button) { press() }
-            PeekClose(controller: controller)
+            .frame(height: 58)
         }
-        .padding(.leading, 18).padding(.trailing, 10)
-        .frame(height: 58)
     }
-    private func press() { controller.dismissPeek(); peek.run() }
+}
+
+struct PeekIcon: View {
+    let peek: IslandPeek
+    static let size: CGFloat = 34
+    var body: some View {
+        Image(systemName: peek.icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(peek.color)
+            .frame(width: Self.size, height: Self.size).background(peek.color.opacity(0.18), in: .circle).accessibilityHidden(true)
+    }
+}
+
+/// Where it leads, or the button of what it does.
+struct PeekEnd: View {
+    let peek: IslandPeek
+    let controller: IslandController
+    var body: some View {
+        if peek.acts { IslandButton(peek.button) { controller.press(peek) } }
+        else { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.4)).accessibilityHidden(true) }
+    }
+}
+
+/// Pressed whole, except when its button changes something: that is not done with a stray click.
+struct PeekCard<Content: View>: View {
+    let peek: IslandPeek
+    let controller: IslandController
+    @ViewBuilder let content: () -> Content
+    @State private var hover = false
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if peek.acts { padded } else {
+                Button { controller.press(peek) } label: { padded.background(.white.opacity(hover ? 0.08 : 0), in: .rect(cornerRadius: 16)).contentShape(Rectangle()) }
+                    .buttonStyle(.islandWide).accessibilityLabel((peek.text?.spoken ?? peek.title + ". " + peek.detail) + ". " + peek.button)
+            }
+            if hover {          // where macOS puts it on its notifications
+                Button { controller.dismissPeek() } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).frame(width: 18, height: 18).background(Color(white: 0.3), in: .circle)
+                        .padding(4).contentShape(Rectangle())
+                }
+                .buttonStyle(.island).offset(x: 1, y: 3).help("Descartar").transition(.pop())
+            }
+        }
+        .padding(.horizontal, 6)
+        .onHover { h in withAnimation(IslandMotion.page) { hover = h } }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Descartar") { controller.dismissPeek() }
+    }
+    private var padded: some View { content().padding(.leading, 10).padding(.trailing, 14).frame(maxWidth: .infinity, alignment: .leading) }
+}
+
+extension IslandController {
+    func press(_ p: IslandPeek) { dismissPeek(); p.run() }
 }
 
 struct IslandButton: View {
@@ -216,7 +332,7 @@ struct IslandButton: View {
                 .background(tint?.opacity(main && hover ? 0.85 : 1) ?? .white.opacity(hover ? 0.28 : (quiet ? 0.08 : 0.16)), in: .capsule)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.island)
         .onHover { hover = $0 }
     }
 }
@@ -328,19 +444,35 @@ struct IslandSessionRow: View {
                 if let full { ContextMark(part: full) }
                 Text(what).font(.system(size: 11, weight: s.isWaiting ? .semibold : .medium)).fixedSize()
                     .foregroundStyle(lost || failed ? Color.orange : (s.isWaiting || ask != nil ? .waits : (done ? .green : .white.opacity(s.isBusy ? 0.9 : 0.6))))
-                Text(ask == nil ? "Ir" : "Contestar").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(quiet && !hover ? 0.7 : 1))
-                    .fixedSize().padding(.horizontal, 10).padding(.vertical, 5).background(.white.opacity(hover ? 0.28 : (quiet ? 0.08 : 0.16)), in: .capsule)
+                // a button only on what asks for something; the rest of the rows lead to theirs all the same
+                if s.isWaiting || ask != nil {
+                    Text(ask == nil ? "Ir" : "Contestar").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
+                        .fixedSize().padding(.horizontal, 10).padding(.vertical, 4).background(Color.waits.opacity(hover ? 0.85 : 1), in: .capsule)
+                } else {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(hover ? 0.8 : 0.3)).frame(width: 12)
+                }
             }
-            .padding(.horizontal, 4)
+            .padding(.leading, 4).padding(.trailing, 6)
             .frame(height: IslandMetrics.row)
             .background(.white.opacity(model.selected == s.sessionId ? 0.16 : (hover ? 0.08 : 0)), in: .rect(cornerRadius: 8))
             .overlay { if model.selected == s.sessionId { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.5)) } }      // the one Return goes to
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { hover = $0 }
+        .buttonStyle(.islandWide).onHover { hover = $0 }
         .padding(.horizontal, -4)
-        .help(ask == nil ? model.help(s) : L("\(s.label), en \(s.project). Ver qué pide y contestar aquí"))
-        .accessibilityLabel((ask == nil ? L("Ir a \(s.label)") : L("Contestar a \(s.label)")) + (hint.map { ", \($0)" } ?? "") + ", " + what + model.spoken(s))
+        .help(help(ask != nil))
+        .accessibilityLabel(spoken(ask != nil, hint, what))
+    }
+
+    /// With the shortcut, on the one it goes to.
+    private func help(_ asks: Bool) -> String {
+        let text: String = asks ? L("\(s.label), en \(s.project). Ver qué pide y contestar aquí") : model.help(s)
+        guard s.isWaiting, model.ordered.first?.sessionId == s.sessionId, let key = HotKeys.shared.hint(.next) else { return text }
+        return text + "\n\n" + key
+    }
+    private func spoken(_ asks: Bool, _ hint: String?, _ what: String) -> String {
+        let name: String = asks ? L("Contestar a \(s.label)") : L("Ir a \(s.label)")
+        return [name, hint, what].compactMap { $0 }.joined(separator: ", ") + model.spoken(s)
     }
 }
 
@@ -356,45 +488,66 @@ struct IslandSessionsPage: View {
     private var list: some View { VStack(spacing: 0) { ForEach(model.ordered) { IslandSessionRow(s: $0, model: model, controller: controller) } } }
 }
 
+/// The open island: a page at a time, that comes in from the side the user goes to.
 struct ExpandedView: View {
+    let model: IslandModel
+    let controller: IslandController
+    let store: Store
+    var body: some View {
+        ZStack(alignment: .top) {
+            IslandPageView(page: model.page, model: model, controller: controller, store: store).id(model.page).transition(.turn(model.forward))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
+struct IslandPageView: View {
+    let page: IslandPage                // its own: the one that leaves must not turn into the one that comes
     let model: IslandModel
     let controller: IslandController
     @ObservedObject var store: Store
 
     var body: some View {
         VStack(spacing: IslandMetrics.gap) {
-            switch model.page {
+            switch page {
             case .power: power
             case .awake: awake
             case .pomodoro: PomodoroPage(model: model, controller: controller)
             case .time: ActiveTimePage(controller: controller)
+            case .music: MediaPage(model: model, controller: controller)
             case .sessions: IslandSessionsPage(model: model, controller: controller)
             case .meanwhile: MeanwhilePage(model: model, controller: controller)
             case .profiles: ProfilesPage(model: model, controller: controller)
-            case .memory, .cpu: AppsPage(byCPU: model.page == .cpu, model: model, controller: controller, store: store)
+            case .memory, .cpu: AppsPage(byCPU: page == .cpu, model: model, controller: controller, store: store)
             case .disk: DiskPage(controller: controller)
             case .scan: ScanPage(controller: controller)
             case .ask: AskPage(controller: controller)
             case .limits: LimitsPage(model: model, controller: controller, store: store)
             case .main:
-                if !model.prefs.widgets.isEmpty {
+                sessions
+                tools
+            case .mac:
+                if model.prefs.widgets.isEmpty { Text("Elige qué tarjetas ver en Ajustes → Isla").foregroundStyle(.white.opacity(0.5)).frame(height: IslandMetrics.row) } else {
                     HStack(spacing: 8) { ForEach(model.prefs.widgets) { w in WidgetView(widget: w, store: store, open: w.page == nil && w.section == nil ? nil : { controller.open(w) }) } }
                         .frame(height: IslandMetrics.widget)
                 }
-                sessions
-                if let t = model.media { MediaCard(track: t, controller: controller) }
-                if !model.tools.isEmpty {
-                    HStack(spacing: 8) { ForEach(model.tools) { t in
-                        Group { if t == .pomodoro, let p = model.pomodoro { PomodoroTool(p: p) { controller.use(t) } } else if t == .mic { MicTool(call: model.call) { controller.use(t) } } else { ToolButton(tool: t, awake: t == .awake ? model.awakeUntil : nil) { controller.use(t) } } }
-                            .environment(\.keyHint, model.keyboard ? model.tools.firstIndex(of: t).map { $0 + 1 } : nil)
-                    } }
-                        .frame(height: IslandMetrics.tools)
-                }
+                tools
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 4)
         .padding(.bottom, IslandMetrics.bottom)
+    }
+
+    @ViewBuilder private var tools: some View {
+        let l = model.tools(on: page)
+        if !l.isEmpty {
+            HStack(spacing: 8) { ForEach(Array(l.enumerated()), id: \.element) { i, t in
+                Group { if t == .pomodoro, let p = model.pomodoro { PomodoroTool(p: p) { controller.use(t) } } else if t == .mic { MicTool(call: model.call) { controller.use(t) } } else { ToolButton(tool: t, awake: t == .awake ? model.awakeUntil : nil) { controller.use(t) } } }
+                    .environment(\.keyHint, model.keyboard ? i + 1 : nil)
+            } }
+                .frame(height: IslandMetrics.tools)
+        }
     }
 
     @ViewBuilder private var sessions: some View {
@@ -462,8 +615,6 @@ struct ToolButton: View {
                 let left = awakeText(awake, now: t.date)
                 IslandTile(icon: tool.icon, title: left, help: awake == .distantFuture ? L("El Mac no se duerme hasta que lo quites. Pulsa para cambiarlo") : L("El Mac no se duerme durante \(left) más. Pulsa para cambiarlo"), tint: .yellow, run: run)
             }
-        } else if tool == .time, let t = ActiveTimeLog.shared.time, t.on {
-            IslandTile(icon: tool.icon, title: fmtHours(t.today.secs), help: L("Hoy llevas \(fmtHours(t.today.secs)) en el Mac. Ver cómo van los días"), run: run)
         } else {
             let mb = tool == .clean ? CleanEstimate.shared.plan?.safeMB ?? 0 : 0
             IslandTile(icon: tool.icon, title: mb >= 500 ? L("Liberar ") + fmtDisk(mb: mb) : tool.title, help: tool.help, run: run)
@@ -471,45 +622,42 @@ struct ToolButton: View {
     }
 }
 
-/// The top of the open island: how the Mac is in a few words and what solves it.
-struct SummaryBar: View {
+/// The top of the open island: what there is to see. A dot says where something asks for the user. What is wrong
+/// with the Mac is said in words on its page, and on any of them if it cannot wait: pressing it leads to what solves it.
+struct IslandTabs: View {
     let model: IslandModel
     let controller: IslandController
     let notch: CGFloat
+    @Namespace private var space
     private var live: LiveStats { .shared }
 
     var body: some View {
-        let waiting = model.ordered.filter(\.isWaiting)
-        let s = IslandSummary(mem: live.memLevel, disk: live.diskLevel, cpuBusy: live.cpuBusy, waiting: waiting.count, busy: model.sessions.filter(\.isBusy).count)
-        let mood = Mood(s.level, load: live.memTotalGB > 0 ? live.memUsedGB / live.memTotalGB : 0, faces: model.prefs.faces)
-        HStack(spacing: 6) {
-            if s.waits { Image(systemName: "bubble.left.fill").font(.system(size: 13)).foregroundStyle(Color.waits).accessibilityHidden(true) }
-            else { Text(mood.face).font(.system(size: 14)).fixedSize().accessibilityHidden(true) }
-            Text(s.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(s.waits ? Color.waits : (s.level == .ok ? .white : s.level.color)).lineLimit(1).minimumScaleFactor(0.85)
+        let s = IslandSummary(mem: live.memLevel, disk: live.diskLevel, cpuBusy: live.cpuBusy), waiting = model.sessions.contains(where: \.isWaiting)
+        HStack(spacing: 2) {
+            ForEach(model.tabs, id: \.self) { t in tab(t, dot: t == .main && waiting ? .waits : (t == .mac && s.level > .ok ? s.level.color : nil)) }
             Spacer(minLength: notch)
-            if model.page == .ask { EmptyView() } else if let ask = waiting.lazy.compactMap({ AskCenter.shared.pending($0) }).first, s.waits {
-                IslandButton(L("Contestar"), tint: .waits, main: true) { AskCenter.shared.open(ask) }.accessibilityLabel("Contestar a \(ask.session.label)")
-            } else if s.waits, let first = waiting.first {
-                IslandButton(waiting.count == 1 ? L("Ir") : L("Ir a la primera"), tint: .waits, main: true) { controller.visit(first) }.accessibilityLabel("Ir a \(first.label)").shortcutHint(.next)
-            } else if let p = s.page {
-                if p != model.page {
-                    // with what it would free, once measured; until then, to the page that measures it
-                    let mb = CleanEstimate.shared.plan?.safeMB ?? 0
-                    if p != .disk { IslandButton(L("Ver apps"), tint: s.level.color, main: true) { controller.open(p) } }
-                    else if mb >= 500 { IslandButton(L("Liberar ") + fmtDisk(mb: mb), tint: s.level.color, main: true) { controller.use(.clean) } }
-                    else { IslandButton(L("Ver qué ocupa"), tint: s.level.color, main: true) { controller.open(p) } }
-                }
-            } else {
-                // what was beside the notch and no card repeats
-                ForEach((model.prefs.left + model.prefs.right).filter { w in w != .sessions && !model.prefs.widgets.contains { $0.rawValue == w.rawValue } }.prefix(2)) {
-                    WingView(wing: $0, model: model).frame(width: IslandMetrics.cell($0, model), alignment: .leading)
-                }
+            if let p = s.page, s.level == .danger || model.tab == .mac {
+                let here = p == model.page
+                IslandButton(s.text, tint: s.level.color, main: true) { controller.open(p) }.disabled(here).opacity(here ? 0.5 : 1).help("Ver el detalle").transition(.pop(.trailing))
             }
             Button { controller.open(.profiles) } label: {
-                Image(systemName: model.prefs.profile == .normal ? "gearshape" : model.prefs.profile.icon).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6)).frame(width: 28).frame(maxHeight: .infinity).contentShape(Rectangle())
+                Image(systemName: model.prefs.profile == .normal ? "gearshape" : model.prefs.profile.icon).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5)).frame(width: 30).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Perfil \(model.prefs.profile.title). Cambiarlo o personalizar la isla").accessibilityLabel("Perfil \(model.prefs.profile.title). Cambiarlo o personalizar la isla")
+            .buttonStyle(.island).help("Perfil \(model.prefs.profile.title). Cambiarlo o personalizar la isla").accessibilityLabel("Perfil \(model.prefs.profile.title). Cambiarlo o personalizar la isla")
         }
+    }
+
+    private func tab(_ t: IslandPage, dot: Color?) -> some View {
+        let on = model.tab == t
+        return Button { controller.open(t) } label: {
+            Image(systemName: t.tabIcon).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.45))
+                .frame(width: 34, height: 22)
+                .background { if on { Capsule().fill(.white.opacity(0.18)).matchedGeometryEffect(id: "tab", in: space) } }
+                .overlay(alignment: .topTrailing) { if let dot { Circle().fill(dot).frame(width: 6, height: 6).offset(x: -5, y: 1) } }
+                .frame(maxHeight: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(.island)
+        .help(t.tabTitle).accessibilityLabel(t.tabTitle + (t == .main && dot != nil ? ", " + model.spokenCount : "")).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -520,7 +668,7 @@ struct PageHeader: View {
     }
     var body: some View {
         HStack {
-            Button { controller.back() } label: { Label(title, systemImage: "chevron.left").frame(maxHeight: .infinity).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel(L("Volver. ") + title)
+            Button { controller.back() } label: { Label(title, systemImage: "chevron.left").frame(maxHeight: .infinity).contentShape(Rectangle()) }.buttonStyle(.island).accessibilityLabel(L("Volver. ") + title)
             Spacer()
             if let more { IslandButton(more, quiet: true) { controller.leave(to: section) } }
         }
@@ -624,7 +772,7 @@ struct IslandTile: View {
             .overlay(alignment: .topLeading) { KeyHint() }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.island)
         .onHover { hover = $0 }
         .help(help)
         .accessibilityLabel(help)
@@ -683,7 +831,7 @@ struct WidgetView: View {
         let r = reading, label = "\(r.title): \(r.value)\(r.note.map { " " + $0 } ?? ""), \(r.detail)" + (r.level == .ok ? "" : ", \(r.level.spoken)")
         if let open {
             Button(action: open) { card(r).contentShape(Rectangle()) }
-                .buttonStyle(.plain).onHover { hover = $0 }
+                .buttonStyle(.island).onHover { hover = $0 }
                 .help(widget == .account ? "Ver todas tus cuentas de IA y cuál tiene más margen" : "Ver el detalle")
                 .accessibilityLabel(label)
         } else {

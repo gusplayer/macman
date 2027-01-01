@@ -45,7 +45,7 @@ for w in list where w[kCGWindowOwnerPID as String] as? Int == pid {
     let b = w[kCGWindowBounds as String] as? [String: Double] ?? [:]
     let width = b["Width"] ?? 0, layer = w[kCGWindowLayer as String] as? Int ?? 0
     if isMain(w) { print("main") }
-    if layer > 25 && width >= 150 && (b["Y"] ?? 99) < 1 { print("island") }
+    if layer > 25 && width >= 50 && (b["Y"] ?? 99) < 1 { print("island") }
 }
 S
 swiftc -o "$TMP/windows" "$TMP/windows.swift"

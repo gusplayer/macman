@@ -329,7 +329,7 @@ func prefsTests() {
     d.removePersistentDomain(forName: name)
     var p = IslandPrefs.load(d)
     check(p == IslandPrefs(), "valores por defecto")
-    p.enabled = true; p.widgets = [.disk, .battery]; p.tools = []; p.left = []; p.right = [.cpu, .disk, .battery]; p.style = .faceOnly
+    p.enabled = true; p.simple = false; p.widgets = [.disk, .battery]; p.tools = []; p.left = []; p.right = [.cpu, .disk, .battery]; p.style = .faceOnly
     p.save(d)
     check(IslandPrefs.load(d) == p, "se guarda y se lee igual, también la lista vacía")
     d.removePersistentDomain(forName: name)
@@ -376,11 +376,16 @@ func pomodoroTests() {
 
 @MainActor func sizeTests() {
     let m = IslandModel(), now = Date().timeIntervalSince1970
-    func height(_ p: IslandPage) -> CGFloat { m.page = p; return IslandMetrics.size(.expanded, m, notch: .zero, bar: 30).height }
+    func height(_ p: IslandPage, from tab: IslandPage? = nil) -> CGFloat { m.page = p; m.tab = tab ?? p.home ?? .main; return IslandMetrics.size(.expanded, m, notch: .zero, bar: 30).height }
     for n in 0...4 {
         m.sessions = (0..<n).map { session("\($0)", "busy", at: now) }
-        check([IslandPage.power, .scan, .awake, .pomodoro, .time, .profiles, .sessions, .memory, .cpu, .disk, .limits].allSatisfy { height($0) >= height(.main) }, "ninguna página es más baja que la principal (\(n) sesiones)")
+        for p in [IslandPage.power, .scan, .awake, .pomodoro, .memory, .cpu, .disk, .limits, .sessions] { check(height(p) >= height(p.home!), "\(p) no es más baja que la que la abre (\(n) sesiones)") }
+        for t in [IslandPage.main, .mac, .time, .music] { check(height(.profiles, from: t) >= height(t), "los perfiles, desde \(t)") }
     }
+    check(IslandTool.allCases.allSatisfy { $0.page.isTab } && Dictionary(grouping: IslandTool.defaults, by: \.page).values.allSatisfy { $0.count == 4 }, "cuatro botones en cada página")
+    m.tab = .main
+    check(m.tabs == [.main, .mac, .time], "sin música no hay página de música")
+    m.prefs.simple = false
     m.sessions = [session("1", "busy", at: now)]
     let flat = IslandMetrics.closedWidth(m, notch: 0), notched = IslandMetrics.closedWidth(m, notch: 185)
     check(flat == 44 + 3 * 50 + 3 * IslandMetrics.between + 2 * IslandMetrics.edge, "sin notch mide lo que muestra: \(flat)")
@@ -388,7 +393,7 @@ func pomodoroTests() {
     let quiet = height(.main)
     m.media = MediaTrack(title: "a", artist: "b")
     check(IslandMetrics.closedWidth(m, notch: 0) == flat + 60 && IslandMetrics.closedWidth(m, notch: 185) == notched + 60, "lo que suena ocupa un sitio a cada lado")
-    check(height(.main) == quiet + IslandMetrics.media + IslandMetrics.gap && [IslandPage.power, .scan, .disk].allSatisfy { height($0) >= height(.main) }, "y una tarjeta al abrirla")
+    check(height(.main) == quiet && m.tabs.last == .music, "y al abrirla, una página, sin mover lo demás")
     m.media = nil
     m.pomodoro = Pomodoro(Pomodoro.plans[0])
     check(IslandMetrics.closedWidth(m, notch: 0) == flat + IslandMetrics.pomodoroCell + IslandMetrics.between, "el pomodoro ocupa su sitio")
@@ -401,11 +406,43 @@ func pomodoroTests() {
     check(height(.meanwhile) >= height(.main), "la lista de lo guardado tampoco es más baja"); m.meanwhile = []
     m.prefs.left = []; m.prefs.right = []
     check(IslandMetrics.closedWidth(m, notch: 185) == 185, "sin medidores solo queda el notch")
+    simpleTests(m, now)
     let g = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1000, height: 800), notch: .zero, barHeight: 30)
     let big = CGSize(width: 560, height: 300), small = CGSize(width: 560, height: 200)
     check(IslandMetrics.steady(small, now: big, g, pointer: CGPoint(x: 500, y: 520)) == big, "no encoge si el puntero quedaría fuera")
     check(IslandMetrics.steady(small, now: big, g, pointer: CGPoint(x: 500, y: 700)) == small, "encoge si el puntero sigue dentro")
     check(IslandMetrics.steady(big, now: small, g, pointer: CGPoint(x: 500, y: 700)) == big, "crece siempre")
+}
+
+/// The closed island of one thing at a time.
+@MainActor func simpleTests(_ m: IslandModel, _ now: Double) {
+    func rank(_ t: (IslandWing, Level)? = nil, waiting: Bool = false, sessions: Bool = true, pomodoro: Bool = false, playing: Bool? = nil, call: Bool = false) -> [IslandActivity] {
+        IslandActivity.rank(trouble: t.map { (wing: $0.0, level: $0.1) }, waiting: waiting, sessions: sessions, pomodoro: pomodoro, playing: playing, call: call)
+    }
+    check(rank() == [.sessions] && rank(sessions: false).isEmpty, "en reposo, solo las sesiones")
+    check(rank(playing: true) == [.media, .sessions] && rank(playing: false) == [.sessions, .media], "lo que suena ocupa el sitio; en pausa, no")
+    check(rank(pomodoro: true, playing: true, call: true) == [.pomodoro, .media, .sessions, .mic], "y lo demás, al lado")
+    check(rank(waiting: true, pomodoro: true, playing: true).first == .sessions && rank((.disk, .danger), waiting: true) == [.gauge(.disk), .sessions], "quien te espera pasa delante, menos de lo crítico")
+    check(rank((.memory, .busy)) == [.sessions, .gauge(.memory)], "un problema que puede esperar sale al lado")
+    func t(_ m: Level, _ d: Level, _ c: Bool = false, _ b: Bool = false) -> IslandWing? { IslandActivity.trouble(mem: m, disk: d, cpuBusy: c, lowBattery: b)?.wing }
+    check(t(.ok, .ok) == nil && t(.ok, .busy) == nil && t(.danger, .danger) == .disk && t(.busy, .busy, true) == .memory && t(.ok, .ok, true, true) == .cpu && t(.ok, .ok, false, true) == .battery, "un medidor solo si algo va mal; el disco bajo pero estable no cuenta")
+    check([IslandActivity.sessions, .pomodoro, .media, .gauge(.cpu)].map(\.page) == [.main, .pomodoro, .music, .mac], "se abre en lo que enseña")
+    m.prefs = IslandPrefs(); m.sessions = [session("1", "busy", at: now)]
+    let quiet = LiveStats.shared.trouble == nil          // the real figures of this Mac: before its first reading, none
+    if quiet { check(IslandMetrics.closedWidth(m, notch: 185) == 185 + 2 * (16 + IslandMetrics.edge + IslandMetrics.between) && IslandMetrics.closedWidth(m, notch: 0) == 16 + 11 + IslandMetrics.between + 2 * IslandMetrics.edge, "mide lo que esa cosa") }
+    m.sessions = []; if quiet { check(IslandMetrics.closedWidth(m, notch: 185) == 185 && IslandMetrics.closedWidth(m, notch: 0) == 44, "sin nada, solo el notch; sin notch, una cara") }
+    m.peek = IslandPeek(icon: "x", color: .red, title: "a", detail: "b", button: "Ver") {}
+    check(IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height == 64 && IslandMetrics.size(.peek, m, notch: CGSize(width: 185, height: 32), bar: 32).height == 90, "un aviso no deja una franja vacía donde no hay notch")
+    m.peek = nil
+}
+
+func swipeTests() {
+    var r = SwipeReader()
+    func go(_ moves: [(Double, Double)]) -> [Swipe] { moves.enumerated().compactMap { r.add($1.0, $1.1, began: $0 == 0) } }
+    check(go([(-10, 1), (-14, 2), (-16, 0), (-40, 0), (-40, 0)]) == [.left], "deslizar cuenta una vez")
+    check(go([(20, 0), (20, 3)]) == [.right] && go([(0, -20), (3, -20)]) == [.up] && go([(1, 50)]) == [.down], "a cada lado")
+    check(go([(30, 28), (30, 28)]).isEmpty && go([(5, 5)]).isEmpty, "en diagonal o muy poco, nada")
+    check(go([(20, 0), (-20, 0), (-20, 0), (-20, 0)]) == [.left], "si se arrepiente, manda dónde acaba")
 }
 
 func summaryTests() {
@@ -673,8 +710,9 @@ func proposalTests() {
     let cats = ["😺", "😸", "🙀", "😿", "😾"]
     let n = base.applying(["left": ["battery", "disk"], "faces": cats])
     check(n?.left == [.battery, .disk] && n?.right == [.cpu] && n?.faces == cats, "poner un medidor a un lado lo quita del otro")
-    check(base.changes(to: n!).count == 3, "explica cada cambio: \(base.changes(to: n!))")
-    for bad: [String: Any] in [["left": ["gpu"]], ["left": ["cpu", "cpu"]], ["faces": ["a", "b", "c", "d", "e"]], ["faces": ["😺"]], ["enabled": 1], ["shell": "x"], ["screen": "tv"]] {
+    check(n?.simple == false && base.applying(["simple": false])?.simple == false && base.applying(["left": ["disk"], "simple": true])?.simple == true, "elegir los lados enseña los medidores")
+    check(base.changes(to: n!).count == 4, "explica cada cambio: \(base.changes(to: n!))")
+    for bad: [String: Any] in [["left": ["gpu"]], ["left": ["cpu", "cpu"]], ["faces": ["a", "b", "c", "d", "e"]], ["faces": ["😺"]], ["enabled": 1], ["simple": 1], ["tools": ["time"]], ["shell": "x"], ["screen": "tv"]] {
         check(base.applying(bad) == nil, "no acepta \(bad)")
     }
 }
@@ -715,12 +753,121 @@ func tabTests() {
     print(String(format: "Costo de una lectura: %.0f µs de CPU", us / 1000))
 }
 
+/// How far from the middle of its window the black of the island is drawn right now, in points.
+@MainActor func middle(_ w: NSWindow) -> CGFloat? {
+    let v = w.contentView!, r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+    v.cacheDisplay(in: v.bounds, to: r)
+    let y = r.pixelsHigh / 20, on = (0..<r.pixelsWide).filter { (r.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.99 }
+    guard let a = on.first, let b = on.last else { return nil }
+    return (CGFloat(a + b + 1) - CGFloat(r.pixelsWide)) / 2 * v.bounds.width / CGFloat(r.pixelsWide)
+}
+
+/// Two fingers over the island, and the capsules beside it.
+@MainActor func fingersTest(_ c: IslandController, _ spin: (Double) -> Void) {
+    let s = c.surfaces[0], m = c.model, was = (m.sessions, m.media, m.pomodoro)
+    defer { (m.sessions, m.media, m.pomodoro) = was; c.close(); spin(0.7) }
+    (m.sessions, m.media, m.pomodoro) = ([session("f1", "waiting", at: Date().timeIntervalSince1970)], nil, nil); c.update()
+    c.swipe(.up, on: s); c.swipe(.left, on: s); check(s.mode == .compact, "cerrada, a los lados y arriba no hacen nada")
+    c.swipe(.down, on: s); spin(0.6); check(s.mode == .expanded && m.page == .main, "hacia abajo se abre, en quien te espera")
+    for p in m.tabs.dropFirst() { c.swipe(.left, on: s); check(m.page == p && m.forward, "a la izquierda, la página de al lado") }
+    let last = m.page; c.swipe(.left, on: s); check(m.page == last, "en la última se queda")
+    c.swipe(.right, on: s); check(m.page == m.tabs[m.tabs.count - 2] && !m.forward, "a la derecha vuelve")
+    c.open(IslandPage.memory); c.swipe(.left, on: s); check(m.page == .memory && m.tab == .mac, "dentro de un detalle no se cambia de página")
+    c.swipe(.right, on: s); check(m.page == .mac, "a la derecha sale de él")
+    c.swipe(.up, on: s); spin(0.7); check(s.mode == .compact && m.page == .main, "hacia arriba se cierra")
+    c.show(IslandPeek(icon: "bell", color: .blue, title: "prueba", detail: "", button: "Ver") { check(false, "deslizar un aviso no lo abre") }, seconds: 20); spin(0.3)
+    if let on = c.surfaces.first(where: { $0.mode == .peek }) { c.swipe(.up, on: on); spin(0.7); check(m.peek == nil && on.mode == .compact, "un aviso se quita hacia arriba") } else { check(false, "el aviso no salió") }
+    guard m.prefs.simple else { return }
+    m.pomodoro = Pomodoro(Pomodoro.plans[0]); c.update(); spin(0.2)
+    check(s.beside == [.pomodoro] + (LiveStats.shared.trouble == nil ? [] : [.gauge(LiveStats.shared.trouble!.wing)]) || LiveStats.shared.trouble?.level == .danger, "el pomodoro, en una cápsula al lado: \(s.beside)")
+    check(s.capsules.shown, "y se ve")
+    c.open(.pomodoro, on: s, stay: true); spin(0.6)
+    check(s.mode == .expanded && m.page == .pomodoro && s.beside.isEmpty, "la cápsula abre lo suyo")
+    c.close(); spin(0.8); m.pomodoro = nil; c.update(); spin(0.8)
+    check(!s.capsules.shown || !s.beside.isEmpty, "sin nada al lado, su ventana se va")
+}
+
+/// How many frames of the display the app is late for: what tells a smooth movement from one in jumps.
+@MainActor final class Frames: NSObject {
+    private let view: NSView
+    private var link: CADisplayLink?, last = 0.0, gaps: [Double] = [], beat = 0.0
+    init(_ v: NSView) { view = v }
+    func start() { gaps = []; last = 0; link = view.displayLink(target: self, selector: #selector(tick)); link?.add(to: .main, forMode: .common) }
+    @objc private func tick(_ l: CADisplayLink) { let now = CACurrentMediaTime(); beat = l.duration; if last > 0 { gaps.append(now - last) }; last = now }
+    func stop() -> String {
+        link?.invalidate(); link = nil
+        let late = gaps.filter { $0 > beat * 1.6 }
+        return String(format: "%d fotogramas a %.0f Hz, %d tarde (%.1f %%), el peor %.0f ms", gaps.count, beat > 0 ? 1 / beat : 0, late.count, Double(late.count) / Double(max(1, gaps.count)) * 100, (gaps.max() ?? 0) * 1000)
+    }
+}
+
+/// What the island costs at rest and open on each page, with this Mac's real sessions: in % of a core, over a few seconds.
+@MainActor func costOfIsland() {
+    UserDefaults.standard.register(defaults: ["islandEnabled": true, "islandAlways": true, "islandHover": false, "aiMode": "off", Quiet.callKey: false])
+    let c = IslandController.shared
+    c.start(store: Store.shared)
+    c.surfaces.forEach { $0.panel?.alphaValue = 0.02 }
+    func spin(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    func cpu() -> Double { var r = rusage(); getrusage(RUSAGE_SELF, &r); return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6 }
+    // --cost film <folder>: opening, turning and closing, frame by frame
+    if CommandLine.arguments.contains("film") {
+        let s = c.surfaces[0], v = s.panel!.contentView!, t0 = Date().timeIntervalSince1970
+        spin(2); c.model.sessions = [session("a", "waiting", at: t0 - 660), session("b", "busy", at: t0 - 180), session("c", "busy", at: t0 - 20)]; c.update(); spin(0.8)
+        func film(_ name: String, _ v: NSView, _ go: () -> Void) {
+            let start = Date(); go()
+            for ms in [30, 80, 130, 200, 300, 600] {
+                spin(max(0.001, start.addingTimeInterval(Double(ms) / 1000).timeIntervalSinceNow))
+                let r = v.bitmapImageRepForCachingDisplay(in: v.bounds)!; v.cacheDisplay(in: v.bounds, to: r)
+                try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments.last! + String(format: "/%@-%03d.png", name, ms)))
+            }
+        }
+        film("1abrir", v) { c.tapBar(s) }; film("2pasar", v) { c.turn(1) }; film("3cerrar", v) { c.close() }
+        c.show(IslandPeek(icon: "bubble.left.fill", color: .blue, title: "mac-care espera tu respuesta", detail: "Te hizo una pregunta", button: "Ir") {}); if let on = c.surfaces.first(where: { $0.mode == .peek }) { film("4aviso", on.panel!.contentView!) {} }; c.dismissPeek(); spin(0.7); return
+    }
+    // --cost turns: only this, to look at it with `sample`
+    if CommandLine.arguments.contains("turns") {
+        spin(2)
+        let s = c.surfaces[0], f = Frames(s.panel!.contentView!)
+        func smooth(_ name: String, _ times: Int, _ wait: Double, _ go: (Int) -> Void) {
+            f.start(); let a = cpu(); for i in 0..<times { go(i); spin(wait) }
+            print(String(format: "%@: %.0f ms de CPU cada vez; %@", name, (cpu() - a) / Double(times) * 1000, f.stop()))
+        }
+        smooth("Quieta", 1, 1) { _ in }
+        smooth("Abrir y cerrar", 8, 0.7) { _ in c.tapBar(s) }
+        c.tapBar(s); spin(1)
+        smooth("Pasar de página", 20, 0.4) { c.turn($0 % 2 == 0 ? 1 : -1) }
+        c.close(); spin(0.7); return
+    }
+    func measure(_ name: String, _ s: Double) { spin(1.5); let a = cpu(); spin(s); print(String(format: "%@: %.2f %%", name, (cpu() - a) / s * 100)) }
+    spin(2)
+    measure("Cerrada", 10)
+    c.model.pomodoro = Pomodoro(Pomodoro.plans[0]); c.update()
+    measure("Cerrada, con un pomodoro y una cápsula", 10)
+    c.model.pomodoro = nil; c.update()
+    c.tapBar(c.surfaces[0])
+    for (p, name) in [(IslandPage.main, "Sesiones"), (.mac, "Mac"), (.time, "Tu tiempo")] { c.open(p); measure("Abierta, " + name, 8) }
+    let a = cpu(); for i in 0..<20 { c.turn(i % 2 == 0 ? -1 : 1); spin(0.4) }
+    print(String(format: "Pasar de página: %.0f ms de CPU cada vez", (cpu() - a) / 20 * 1000))
+    c.close(); spin(0.7)
+}
+
+/// An island with its capsules, over a gray background.
+@MainActor func islandPicture(_ s: IslandSurface, _ store: Store) -> some View {
+    let c = IslandController.shared, wide = s.size.width + (s.beside.isEmpty ? 40 : 640)
+    return ZStack(alignment: .top) {
+        CapsuleRow(surface: s, model: c.model, controller: c).frame(width: wide / 2, height: s.geo.barHeight).offset(x: wide / 4)
+        IslandRoot(surface: s, model: c.model, controller: c, store: store).frame(width: s.size.width, height: s.size.height)
+    }
+    .frame(width: wide, height: s.size.height + 20, alignment: .top).background(Color(white: 0.55))
+}
+
 @MainActor func pictures(_ dir: String) {
     let c = IslandController.shared, m = c.model, store = Store.shared
     m.prefs.enabled = true
     func shot(_ name: String, notch: CGSize, _ mode: IslandMode) {
+        m.tab = m.page.home ?? .main
         let one = IslandSurface(notch: notch, bar: notch.height > 0 ? notch.height : 26, mode: mode, c)
-        let v = IslandRoot(surface: one, model: m, controller: c, store: store).frame(width: one.size.width + 40, height: one.size.height + 20).background(Color(white: 0.55))
+        let v = islandPicture(one, store)
         let r = ImageRenderer(content: v); r.scale = 2
         if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + name + ".png")) }
     }
@@ -731,6 +878,7 @@ func tabTests() {
     m.sessions = [session("2", "busy", at: now - 200), LiveSession(pid: 1, sessionId: "3", cwd: "/x/web", status: "busy", waitingFor: nil, statusUpdatedAt: nil, entrypoint: nil, provider: .codex)]
     shot("2b-cerrada-trabajando", notch: notch, .compact)
     m.sessions.append(session("1", "waiting", at: now - 700))
+    m.prefs.simple = false; shot("2f-siempre-los-medidores", notch: notch, .compact)
     m.prefs.left = [.sessions, .network]; m.prefs.right = [.memory, .cpu, .disk]
     shot("2c-tres-por-lado", notch: notch, .compact)
     m.prefs.style = .icon; shot("2d-iconos", notch: .zero, .compact)
@@ -738,11 +886,14 @@ func tabTests() {
     m.prefs = IslandPrefs(); m.prefs.enabled = true
     m.peek = IslandPeek(icon: "bubble.left.fill", color: .blue, title: "mac-care espera tu respuesta", detail: "Te hizo una pregunta", button: "Ir") {}
     shot("3-aviso", notch: notch, .peek)
+    shot("3b-aviso-6k", notch: .zero, .peek)
+    m.peek?.acts = true; shot("3c-aviso-con-boton", notch: notch, .peek)
     shot("4-abierta", notch: notch, .expanded)
     m.awakeUntil = Date().addingTimeInterval(2520)
     CleanEstimate.shared.set(CleanPlan(mb: 4812, items: 46, categories: [("caches", "Cachés de apps", 872), ("pkg", "Cachés de paquetes (npm, pnpm, Gradle, Homebrew)", 3940)]
         .map { CleanCategory(key: $0.0, label: $0.1, mb: $0.2, items: 3, examples: []) }))
     shot("4b-abierta-6k", notch: .zero, .expanded)
+    m.page = .mac; shot("4c-mac", notch: notch, .expanded); m.page = .main
     store.apps = [AppUsage(app: "Node / Bun", memory_mb: 13482, cpu_pct: 90, processes: 23, bundle: nil), AppUsage(app: "Ruby / Rails", memory_mb: 11993, cpu_pct: 376, processes: 12, bundle: nil)]
         + NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.prefix(4).map { AppUsage(app: $0.localizedName ?? "App", memory_mb: 800, cpu_pct: 14, processes: 3, bundle: $0.bundleURL?.path) }
     m.page = .memory; m.armedQuit = store.apps.last { isQuittable($0) }?.app
@@ -770,7 +921,6 @@ func tabTests() {
         ActiveTimeLog.shared.set(ActiveTime(on: true, gap_secs: 300, today: d.last!, days: d, total_secs: 0, average_secs: 15_600))
         m.page = .time; shot(name, notch: notch, .expanded)
     }
-    m.page = .main; shot("22c-tiempo-boton", notch: notch, .expanded)
     m.prefs.profile = .coding; m.page = .profiles; shot("12-perfiles", notch: notch, .expanded)
     m.page = .main
     for p in IslandProfile.allCases { m.prefs = p.preset; shot("13-perfil-\(p.rawValue)", notch: notch, .compact) }
@@ -787,11 +937,12 @@ func tabTests() {
     m.sessions = before; m.done = [:]
     let art = NSImage(size: CGSize(width: 160, height: 90), flipped: false) { r in NSGradient(starting: .systemPink, ending: .systemIndigo)!.draw(in: r, angle: 45); return true }
     m.media = MediaTrack(title: "Un título bastante largo de un video de YouTube que no cabe entero en la tarjeta", artist: "Un canal", duration: 1180, elapsed: 786, app: "Brave Browser", next: true, art: art)
-    shot("18a-suena", notch: notch, .compact); shot("18b-suena-6k", notch: .zero, .compact); shot("18c-suena-abierta", notch: notch, .expanded)
-    m.prefs.left = []; m.prefs.right = []; shot("18d-solo-lo-que-suena", notch: .zero, .compact)
+    shot("18a-suena", notch: notch, .compact); shot("18b-suena-6k", notch: .zero, .compact)
+    m.page = .music; shot("18c-suena-abierta", notch: notch, .expanded)
+    m.prefs.simple = false; m.prefs.left = []; m.prefs.right = []; shot("18d-solo-lo-que-suena", notch: .zero, .compact)
     m.prefs = IslandPrefs(); m.prefs.enabled = true
     m.media = MediaTrack(title: "Radio en directo", artist: "", playing: false, app: "Spotify"); shot("18e-pausa-sin-caratula", notch: notch, .expanded)
-    m.media?.bundle = "com.brave.Browser"; m.media?.app = "Brave Browser"; shot("19a-boton-video", notch: notch, .expanded)
+    m.media?.bundle = "com.brave.Browser"; m.media?.app = "Brave Browser"; shot("19a-boton-video", notch: notch, .expanded); m.page = .main
     func videoShot(_ name: String, _ size: HangingSize, _ failed: String? = nil) {
         let s = IslandSurface(notch: notch, bar: 32, mode: .compact, c), v = IslandVideo.shared, g = IslandGeometry(screen: CGRect(x: 0, y: 0, width: 1512, height: 982), notch: notch, barHeight: 32), f = HangingPanel.frame(IslandVideo.content(size, g), g)
         v.pretend("Por Qué Lego es TAN Caro", app: "Brave Browser", on: s, failed: failed, size: size)
@@ -822,7 +973,7 @@ func tabTests() {
     videoShot("19b-video-pequeno", .small); videoShot("19c-video-grande", .large); videoShot("19d-video-no-se-puede", .medium, "YouTube no deja ver este video fuera de su página")
     m.media = nil
     m.prefs = IslandProfile.coding.preset; shot("14-programar-abierta", notch: notch, .expanded)
-    m.prefs.widgets = [.active, .memory, .uptime, .disk]; shot("22-tu-tiempo", notch: notch, .expanded); m.prefs = IslandProfile.coding.preset
+    m.page = .mac; m.prefs.widgets = [.active, .memory, .uptime, .disk]; shot("22-tu-tiempo", notch: notch, .expanded); m.page = .main; m.prefs = IslandProfile.coding.preset
     m.prefs = IslandPrefs(); m.prefs.enabled = true
     m.awakeUntil = nil
     m.page = .power; m.armed = .shutDown
@@ -861,8 +1012,8 @@ func tabTests() {
     }
     m.prefs = IslandPrefs(); m.prefs.enabled = true; m.awakeUntil = nil
     m.sessions = [inAccount("1", "personal", "waiting"), inAccount("2", "personal", "busy"), inAccount("3", "personal"), inAccount("4", "work")]
-    set(now); shot("23a-cuenta-que-importa", notch, .expanded)
-    m.page = .limits; shot("23b-cuentas", notch, .expanded); m.page = .main
+    m.page = .mac; set(now); shot("23a-cuenta-que-importa", notch, .expanded)
+    m.page = .limits; shot("23b-cuentas", notch, .expanded); m.page = .mac
     set(now - 2460); shot("23c-dato-viejo", .zero, .expanded)
     set(now, 100, eta: nil); shot("23d-agotada", notch, .expanded)
     m.page = .limits; set(now - 2460, 100, eta: nil); shot("23e-cuentas-agotada", .zero, .expanded); m.page = .main
@@ -895,7 +1046,8 @@ func timeDays(_ n: Int, used: Int = .max) -> [ActiveTime.Day] {
     let c = AskCenter.shared, m = IslandController.shared.model, now = Date()
     let s = LiveSession(pid: 7, sessionId: "s1", cwd: "/x/netadmin", status: "waiting", waitingFor: "input needed", statusUpdatedAt: now.timeIntervalSince1970 * 1000, entrypoint: "cli", name: "Migrar los reportes")
     let b = LiveSession(pid: 8, sessionId: "s2", cwd: "/x/web", status: "busy", waitingFor: nil, statusUpdatedAt: now.timeIntervalSince1970 * 1000, entrypoint: "cli")
-    defer { c.forget(); m.peek = nil; m.page = .main }
+    let tells = c.tells; c.tells = { true }
+    defer { c.forget(); c.tells = tells; m.peek = nil; m.page = .main }
     m.sessions = [s, b]; m.prefs.enabled = false
     func come(_ d: Data, _ who: LiveSession) -> AskItem { c.receive(AskHello(id: UUID().uuidString, input: String(decoding: d, as: UTF8.self)), claude: who.pid, sessions: [s, b], answer: { _ in }, hangUp: {})! }
     func notice(_ name: String, _ i: AskItem, _ notch: Bool = true) {
@@ -1072,7 +1224,9 @@ struct LookApp: App {
         check(one.mode == .compact && w.isVisible, "cerrada y visible en la pantalla \(i)")
         check(abs(w.frame.midX - one.geo.screen.midX) <= 1 && w.frame.maxY == one.geo.screen.maxY, "arriba y centrada en la pantalla \(i)")
         let closed = w.frame
-        c.tapBar(one); spin(0.7)
+        c.tapBar(one); spin(0.1)
+        if one.mode == .expanded, let m = middle(w) { check(abs(m) < 3, "crece desde el notch, no desde un lado: \(m) puntos") }
+        spin(0.6)
         check(one.mode == .expanded && w.frame.height > closed.height, "se abre en la pantalla \(i)")
         check(others.allSatisfy { $0.mode == .compact }, "las demás siguen cerradas")
         check(abs(w.frame.maxY - closed.maxY) < 1 && abs(w.frame.midX - closed.midX) < 1, "crece hacia abajo y centrada")
@@ -1138,6 +1292,7 @@ struct LookApp: App {
     check(modes().filter { $0 == .dictation }.count == 1, "el dictado sale en una sola pantalla")
     c.model.dictationNote = nil; c.update(); spin(0.7)
     check(modes().allSatisfy { $0 == .compact }, "vuelven a cerradas")
+    fingersTest(c, spin)
     UserDefaults.standard.set("main", forKey: "islandScreen"); spin(0.8)
     check(modes().filter { $0 == .compact }.count == 1 && c.surfaces.first?.mode == .compact, "solo la principal si se elige así")
     UserDefaults.standard.removeObject(forKey: "islandScreen"); spin(0.8)
@@ -1262,7 +1417,7 @@ func limitTests() {
 }
 
 func islandKeyTests() {
-    check(IslandKey.read(126) == .up && IslandKey.read(125) == .down && IslandKey.read(36) == .go && IslandKey.read(53) == .close && IslandKey.read(123) == .back, "las teclas de la isla")
+    check(IslandKey.read(126) == .up && IslandKey.read(125) == .down && IslandKey.read(36) == .go && IslandKey.read(53) == .close && IslandKey.read(123) == .back && IslandKey.read(124) == .forward, "las teclas de la isla")
     check(IslandKey.read(18) == .press(1) && IslandKey.read(21) == .press(4) && IslandKey.read(23) == .press(5) && IslandKey.read(83) == .press(1), "los números, también los del teclado numérico")
     check(IslandKey.read(36, repeated: true) == nil && IslandKey.read(18, repeated: true) == nil && IslandKey.read(125, repeated: true) == .down, "mantener Intro no pulsa lo siguiente")
     check(IslandKey.read(0) == .leave && IslandKey.read(49) == .leave && IslandKey.read(12, command: true) == .leave && IslandKey.read(48) == nil && IslandKey.read(105) == nil, "lo que era para la otra app la cierra")
@@ -1291,7 +1446,10 @@ func islandKeyTests() {
     c.key(.back); check(m.page == .main && m.selected != nil && m.selected == m.rows.first?.sessionId && open(), "← vuelve")
     c.key(.go); check(m.lost != nil && m.lost == m.selected && open(), "Intro va a ella; si no hay ventana, lo dice")
     c.key(.press(9)); check(open() && m.page == .main, "un número sin botón no hace nada")
-    let awake = m.tools.firstIndex(of: .awake)!
+    c.key(.back); check(m.page == .main, "a la izquierda de la primera no hay nada")
+    c.key(.forward); check(m.page == .mac && open(), "→ pasa de página"); c.key(.press(m.tools(on: .mac).firstIndex(of: .power)! + 1)); check(m.page == .power, "y allí los números son los suyos")
+    c.key(.forward); check(m.page == .power, "dentro de una página, → no lleva a ningún lado"); c.key(.back); check(m.page == .mac, "← vuelve a la que la abrió"); c.key(.back); check(m.page == .main && m.selected != nil, "y ← a las sesiones, con una elegida")
+    let awake = m.tools(on: .main).firstIndex(of: .awake)!
     c.key(.press(awake + 1)); check(m.page == .awake, "un número pulsa su botón")
     c.key(.close); spin(0.6); check(!open() && !m.keyboard && m.selected == nil, "Esc la cierra")
     c.toggleByKey(); c.key(.leave); check(!open() && !m.keyboard, "y también escribir algo que era para la otra app")
@@ -1356,7 +1514,7 @@ func activeTimeTests() {
     check(hq.hit(CGPoint(x: use[1].midX, y: use[1].midY), size) == .stretch(1) && hq.hit(CGPoint(x: rest[0].midX, y: rest[0].midY), size) == .stretch(0), "el puntero distingue el uso de la pausa")
     check(hq.hit(CGPoint(x: 5, y: use[1].midY), size) == .day(0) && hq.hit(CGPoint(x: hq.box(8, size).midX, y: use[1].midY), size) == nil && hq.hit(CGPoint(x: 5, y: 9000), size) == nil, "y sobre el nombre, el día entero")
     check(abs(q.box(9, size).maxX - 448) < 0.01 && q.box(20, size).maxY <= 150, "llena el sitio que tiene")
-    check(IslandWidget.active.page == .time && IslandTool.defaults.contains(.time), "la cifra y el botón abren los cuadros")
+    check(IslandWidget.active.page == .time && IslandPage.time.isTab, "la cifra abre los cuadros, que son una página")
 }
 
 func reportTests() {
@@ -1645,7 +1803,7 @@ func heldTests() {
     }
     func shot(_ name: String, notch: CGSize = CGSize(width: 185, height: 32), _ mode: IslandMode) {
         let one = IslandSurface(notch: notch, bar: notch.height > 0 ? notch.height : 26, mode: mode, c)
-        save(IslandRoot(surface: one, model: m, controller: c, store: store).frame(width: one.size.width + 40, height: one.size.height + 20).background(Color(white: 0.55)), name)
+        save(islandPicture(one, store), name)
     }
     m.prefs = IslandPrefs(); m.prefs.enabled = true; m.page = .main; m.peek = nil; m.reply = nil; m.media = nil; m.awakeUntil = nil
     m.sessions = [session("1", "waiting", at: now - 700), session("2", "busy", at: now - 200)]
@@ -1845,9 +2003,9 @@ func reminderTests() {
     var named = d; named.name = "Un título larguísimo que llenaría la línea entera del aviso"
     check(c.finished([(named, 60)]).title.hasSuffix("… terminó"), "un nombre largo no se come lo que pasó: \(c.finished([(named, 60)]).title)")
     check(idleSeconds() >= 0 && idleSeconds() < ProcessInfo.processInfo.systemUptime + 60, "segundos sin tocar el Mac")
-    check(IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height == 84, "sin texto mide lo de siempre")
+    m.prefs.simple = false; check(IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height == 84, "sin texto mide lo de siempre")
     m.peek = c.waiting(q); let tall = IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height; m.peek = nil
-    check(tall > 84 && tall <= 178, "con texto crece, con un tope: \(tall)")
+    m.prefs.simple = true; check(tall > 84 && tall <= 178, "con texto crece, con un tope: \(tall)")
     m.prefs.eventText = false
     check(c.waiting(q).text == nil && c.finished([(d, 720)]).text == nil && m.line(q) == nil && m.line(d) == nil && !m.help(q).contains("Google"), "con el texto apagado, como antes")
     check(c.finished([(e, 720)]).title == "mac-care se detuvo" && c.finished([(e, 720)]).color == .orange, "pero un error se sigue diciendo")
@@ -2335,6 +2493,7 @@ if CommandLine.arguments.dropFirst().first == "--island", let dir = CommandLine.
     MainActor.assumeIsolated { _ = NSApplication.shared; pictures(dir) }
     exit(0)
 }
+if CommandLine.arguments.dropFirst().first == "--cost" { MainActor.assumeIsolated { _ = NSApplication.shared; costOfIsland() }; exit(0) }
 if CommandLine.arguments.dropFirst().first == "--app", let dir = CommandLine.arguments.last {
     UserDefaults.standard.register(defaults: ["onboarded": true, "ApplePersistenceIgnoreState": true])
     LookApp.dir = dir
@@ -2353,7 +2512,7 @@ if CommandLine.arguments.dropFirst().first == "--window" {
     }
     exit(0)
 }
-workTests(); tailOfSessionTests(); reminderTests(); tailCost(); askTests(); limitTests(); islandKeyTests(); summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); mediaTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); englishTests(); placeTests(); textTests(); sessionTests(); trendTests(); prefsTests(); activeTimeTests(); reportTests()
+workTests(); tailOfSessionTests(); reminderTests(); tailCost(); askTests(); limitTests(); islandKeyTests(); summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); mediaTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); englishTests(); placeTests(); textTests(); sessionTests(); trendTests(); prefsTests(); activeTimeTests(); reportTests(); homeTests()
 pomodoroCountTests(); pomodoroVoiceTests(); callTests(); heldTests()
 MainActor.assumeIsolated {
     _ = NSApplication.shared
@@ -2367,6 +2526,7 @@ MainActor.assumeIsolated {
     askCenterTests()
     askHelperTests()
 
+    swipeTests()
     hotKeyTests()
     livePasses()
     readerTest()

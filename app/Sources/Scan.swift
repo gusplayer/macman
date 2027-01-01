@@ -61,6 +61,7 @@ extension AdviceItem {
         case "close-idle": return L("Cerrar…")
         case "stop": return L("Detener…")
         case "open": return L("Ver")
+        case "notifications": return L("Activar…")
         default: return L("Ayúdame")
         }
     }
@@ -110,29 +111,3 @@ struct ScanPage: View {
     }
 }
 
-/// On the summary of the app: the button, and what it found with the text of each thing.
-struct ScanCard: View {
-    private var scan: ScanStore { .shared }
-    var body: some View {
-        Card {
-            HStack(spacing: DS.Space.m) {
-                Image(systemName: "stethoscope").font(.title).foregroundStyle(.blue).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(scan.running ? L("Escaneando este Mac…") : (scan.result?.title ?? L("Escanear este Mac"))).font(.headline)
-                    Text(scan.running || scan.result == nil ? "Disco, memoria, sesiones de IA, seguridad y proyectos. Solo mira: no borra ni cierra nada."
-                         : "Escaneado \(relative(scan.at.timeIntervalSince1970)). No se cambió nada.")
-                        .font(DS.Typo.meta).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: DS.Space.s)
-                if scan.running { ProgressView().controlSize(.small) }
-                if scan.result == nil { Button("Escanear") { scan.run() }.buttonStyle(.borderedProminent).disabled(scan.running) }
-                else { Button("Volver a escanear") { scan.run() }.disabled(scan.running) }
-            }
-            if let e = scan.error { Label(e, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange) }
-            if let r = scan.result {
-                ForEach(r.items) { i in Divider(); AdviceRow(item: i) }
-                if !r.note.isEmpty { Divider(); Text(r.note).font(.callout).foregroundStyle(.secondary) }
-            }
-        }
-    }
-}

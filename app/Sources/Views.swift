@@ -90,64 +90,6 @@ func cpuState(_ h: Health) -> String {
 /// the processor is saturated.
 func speedLevel(_ h: Health) -> Level { max(memoryLevel(h), cpuLevel(h)) }
 
-struct StatusBanner: View {
-    let status: Status
-    var action: PrimaryAction? = nil
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: DS.Space.l) {
-                summary
-                Spacer(minLength: DS.Space.l)
-                button
-            }
-            VStack(alignment: .leading, spacing: DS.Space.m) {
-                summary
-                button
-            }
-        }
-        .padding(DS.Space.l + DS.Space.xs)
-        .surface(DS.Radius.banner, tint: status.level.color)
-    }
-}
-
-extension StatusBanner {
-    private var summary: some View {
-        HStack(alignment: .top, spacing: DS.Space.m) {
-            Image(systemName: status.level.symbol)
-                .font(.title).foregroundStyle(status.level.color)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: DS.Space.xs) {
-                Text(status.title).font(.title2.weight(.semibold))
-                if status.reasons.isEmpty {
-                    Text("Memoria, procesador y disco están bien. Macman te avisará si algo cambia.")
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else {
-                    ForEach(status.reasons, id: \.self) { r in
-                        Label(r, systemImage: "circle.fill").labelStyle(BulletStyle()).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var button: some View {
-        if let action {
-            Button(action: action.run) { Label(action.title, systemImage: action.icon) }
-                .buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
-        }
-    }
-}
-
-struct BulletStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            configuration.icon.font(.system(size: 5))
-            configuration.title
-        }
-    }
-}
-
 struct HistoryCard: View {
     @EnvironmentObject var store: Store
     var body: some View {
@@ -508,6 +450,7 @@ enum DayFormat {
 }
 
 func relative(_ ts: Double) -> String {
+    if abs(Date().timeIntervalSince1970 - ts) < 5 { return L("ahora mismo") }      // not "in 0 seconds"
     let f = RelativeDateTimeFormatter()
     f.locale = L10n.locale
     f.unitsStyle = .full

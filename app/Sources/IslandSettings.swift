@@ -8,6 +8,7 @@ struct IslandSettings: View {
     @State private var p = IslandPrefs.load()
     @State private var faces = IslandPrefs.load().faces.joined()
     @AppStorage("islandBatteryAuto") private var batteryAuto = false
+    @AppStorage(IslandTouch.key) private var touch = true
 
     var body: some View {
         Group {
@@ -37,7 +38,7 @@ struct IslandSettings: View {
     @ViewBuilder private var shown: some View {
         SwiftUI.Section {
             Toggle("Mostrar la isla", isOn: $p.enabled)
-            Text("Un panel junto al notch (o arriba, en una pantalla sin notch) con lo que elijas. Pasa el puntero para abrirlo; un clic lo deja fijo.")
+            Text("Un panel junto al notch (o arriba, en una pantalla sin notch) con lo que elijas. Pasa el puntero para abrirlo; un clic lo deja fijo. Con dos dedos pasas de página y, hacia arriba, lo cierras.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         if p.enabled {
@@ -82,12 +83,18 @@ struct IslandSettings: View {
     // MARK: what is seen
 
     @ViewBuilder private var looks: some View {
-        SwiftUI.Section("Qué se ve cerrada: arrastra para elegir y ordenar") {
-            ChipBoard(kind: "wing", names: [L("Izquierda"), L("Derecha")], zones: [p.left, p.right], all: IslandWing.allCases, max: IslandWing.maxPerSide, title: \.title) {
-                var q = p; q.left = $0[0]; q.right = $0[1]; p = q
+        SwiftUI.Section("Qué se ve cerrada") {
+            Picker("Cerrada enseña", selection: $p.simple) { Text("Una cosa a la vez").tag(true); Text("Siempre los medidores").tag(false) }
+            if p.simple {
+                Text("Tus sesiones de IA o, si lo hay, el pomodoro o lo que suena; lo demás, en una cápsula al lado. Un medidor del Mac solo sale cuando algo va mal.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                ChipBoard(kind: "wing", names: [L("Izquierda"), L("Derecha")], zones: [p.left, p.right], all: IslandWing.allCases, max: IslandWing.maxPerSide, title: \.title) {
+                    var q = p; q.left = $0[0]; q.right = $0[1]; p = q
+                }
+                Picker("Estilo", selection: $p.style) { ForEach(IslandStyle.allCases) { Text($0.title).tag($0) } }
             }
-            Picker("Estilo", selection: $p.style) { ForEach(IslandStyle.allCases) { Text($0.title).tag($0) } }
-            if p.style != .icon {
+            if p.simple || p.style != .icon {
                 TextField("Caras (cinco emojis)", text: $faces)
                     .onChange(of: faces) { _, v in if IslandPrefs.valid(faces: v.map(String.init)) { p.faces = v.map(String.init) } }
                 Text(IslandPrefs.valid(faces: faces.map(String.init)) ? zip(p.faces, Mood.words).map { $0 + " " + $1 }.joined(separator: " · ")
@@ -101,11 +108,12 @@ struct IslandSettings: View {
                 Button("Pedírselo") { Router.shared.showChat = true }
             }
         }
-        SwiftUI.Section("Qué se ve abierta") {
+        SwiftUI.Section("Qué se ve abierta: arrastra para elegir y ordenar") {
             ChipBoard(kind: "widget", names: [L("Tarjetas")], zones: [p.widgets], all: IslandWidget.allCases, max: IslandWidget.maxCount, title: \.title) { p.widgets = $0[0] }
         }
         SwiftUI.Section {
             ChipBoard(kind: "tool", names: [L("Botones")], zones: [p.tools], all: IslandTool.allCases, max: IslandTool.maxCount, title: \.title) { p.tools = $0[0] }
+            Text("Los de trabajar salen bajo tus sesiones; los que cuidan el Mac, en su página.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -114,7 +122,7 @@ struct IslandSettings: View {
     private var media: some View {
         SwiftUI.Section("Lo que suena") {
             Toggle("Mostrar la música o el video que está sonando", isOn: $p.media)
-            Text("La carátula con la isla cerrada; el título y los controles al abrirla. Vale para Spotify, YouTube en el navegador y otras apps. Se lee en tu Mac: no se guarda ni se envía. Un botón deja la canción o el video de YouTube bajo la isla, en tres tamaños.")
+            Text("La carátula con la isla cerrada; al abrirla, su página con los controles. Vale para Spotify, YouTube en el navegador y otras apps. Se lee en tu Mac: no se guarda ni se envía. Un botón deja la canción o el video de YouTube bajo la isla, en tres tamaños.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -126,6 +134,7 @@ struct IslandSettings: View {
             Picker("Mostrar", selection: $p.always) { Text("Siempre").tag(true); Text("Solo cuando pase algo").tag(false) }
             Picker("Pantalla", selection: $p.screen) { Text("Todas").tag("all"); Text("Solo la que tiene notch").tag("notch"); Text("Solo la principal").tag("main") }
             Picker("Abrir", selection: $p.hover) { Text("Al pasar el puntero o con un clic").tag(true); Text("Solo con un clic").tag(false) }
+            Toggle("Toque en el trackpad al abrirse y al pasar de página", isOn: $touch)
             Toggle("También en pantalla completa", isOn: $p.fullscreen)
         }
     }

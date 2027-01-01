@@ -43,6 +43,9 @@ final class LiveStats {
     /// At the top for 10 s: a compilation that starts is not a problem.
     private(set) var cpuBusy = false
     @ObservationIgnored private var cpuHighSince: Double?
+    /// Short of memory for a minute: on a Mac that works hard the kernel says it, and takes it back, many times a day.
+    private(set) var memStrained = false
+    @ObservationIgnored private var memHighSince: Double?
     var worst: Level { max(memLevel, diskLevel) }
 
     // MARK: sampling
@@ -98,6 +101,8 @@ final class LiveStats {
     func sample() {
         let now = ProcessInfo.processInfo.systemUptime
         set(\.memPressure, SystemReads.int("kern.memorystatus_vm_pressure_level") ?? 1)
+        if memLevel == .ok { memHighSince = nil } else if memHighSince == nil { memHighSince = now }
+        set(\.memStrained, memHighSince.map { now - $0 >= 60 } ?? false)
         if let used = SystemReads.memoryUsedBytes() { set(\.memUsedGB, (used / 1_073_741_824 * 10).rounded() / 10) }
         set(\.swapGB, (SystemReads.swapUsedBytes() / 1_073_741_824 * 10).rounded() / 10)
 
