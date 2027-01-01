@@ -1,0 +1,61 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Macman</title>
+        <item>
+            <title>1.3.0</title>
+            <pubDate>Fri, 01 Jan 2027 09:57:45 -0500</pubDate>
+            <link>https://gusplayer.github.io/macman/</link>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[- **It updates itself**: from this version on, the downloaded app looks for a new one once a day and checks its signature
+  before installing it. It tells you on the island or with a notification, and in the menu bar. You can turn it off in
+  Settings → General. A copy that you build yourself never looks for updates.
+- **Fixed: a cleanup preview could delete for real.** `mac-care clean all-safe --dry-run` ignored the flag unless it came first. It now works
+  in any position, and a mistyped category deletes nothing.
+- The island's cleanup button says "Clean up 1.1 GB": "Free 1.1 GB" read like the space you had left.
+- **A calmer island**: closed, it shows one thing at a time (your AI sessions, the pomodoro or what is playing), with anything else in
+  small capsules beside it. A gauge only appears when something is wrong. The old view is in Settings → Island → When closed, show.
+- **Pages in the open island**: sessions, your Mac, your time and what is playing. Swipe with two fingers to turn the page, down to
+  open it, up to close it or put a notice away.
+- **Read a conversation in the island**: press a session to see the last things said and what it is doing now. The arrow on its right
+  takes you to its terminal. It only reads.
+- **A little runner made of pixels** in the island while a session works. It stands still if you use Reduce Motion.
+- **Simpler notices**: an icon, a title and a line, and you can press anywhere on them.
+- **A panel for your other devices**, off by default: turn it on in Settings → Panel to see your AI sessions, limits, the state of the
+  Mac and its alerts in a web page you open from your phone through a private network such as Tailscale. It only looks. Settings gives
+  you the code for each device and forgets the ones you choose. `mac-care summary` prints exactly what it lets out: no conversations, commands, folders or emails, and projects go under an alias.
+- **A calmer home screen**: how your Mac is, with one button; three figures; one list of what to improve; and what is going on.
+  Each problem shows once.
+- **A cleaner assistant**: only the conversation and the box to type in, with the account and the model in one menu. It says what
+  it is looking at while it works, and its answers can be copied. ⌘K opens it ready to type.
+- **Notices that say something**: what the session asks, which command wants permission, and what it did when it finished. If
+  an error or a usage limit stopped it, the notice is orange and says which, and when it resumes.
+- **Notices you do not miss**: a question comes back after 5 minutes and a permission after one, and when you return to the
+  Mac you get one summary of what happened.
+- **Answer Claude Code from the island**: questions and permissions, with a click. Off by default, one switch per account in
+  Settings → Island. You always see the whole command, and what cannot be shown whole cannot be allowed.
+- **Keyboard**: turn on a shortcut to open the island or go to the session that waits. Off by default.
+- **AI limits**: the account that can stop you, when it runs out and how many sessions depend on it, plus a notice when it has
+  room again.
+- **Warned before you run out**: if at your pace the 5-hour window ends within an hour, or the weekly one within a day, you are told
+  when, and which other account has room. Before, it could tell you once it was already over.
+- **Fewer interruptions**: during a pomodoro or a call the island keeps what can wait and sums it up at the end.
+- **A complete pomodoro**: your own times, today's count, voice, and it survives restarting the app.
+- **In a call**: the island hides what your sessions wrote and mutes the microphone for the whole Mac with one button.
+- **Settings → Island** in the order they matter.
+- Fixed: a task with a question in the middle, or one that left a command running, did not say when it finished; notices stayed
+  too long and did not show over a full-screen app.
+- **Your time in the island**: a page with today's hours and the last days by the hour, with your breaks, and after about
+  three months a square per day, like GitHub's.
+- **True black**: in dark mode the app is as black as the island.
+]]></description>
+            <enclosure url="https://github.com/gusplayer/macman/releases/download/v1.3.0/Macman-1.3.0.dmg" length="24736810" type="application/octet-stream" sparkle:edSignature="jUa8wFaNwYTxRG/0ecV/OxKJAAYfpw1Q7CEync70N8JGMSpmtL8RTmT6qQelA61mXIHjwloOl0dqcP1Zo9pwDQ=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: foiE3FzQqoDJa0TN63aZTXoCC2NJw6huA6wh1SV+Es2osuTtIyMFIT7P6Py6VSoIBMIi5SfAtpgGhMPbM8eYDg==
+length: 5378
+-->
