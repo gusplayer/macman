@@ -197,7 +197,7 @@ struct OnboardingView: View {
 }
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general = "General", protection = "Protección", island = "Isla", dictation = "Dictado"
+    case general = "General", protection = "Protección", island = "Isla", dictation = "Dictado", panel = "Panel"
     var id: String { rawValue }
 }
 
@@ -207,12 +207,13 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Ajustes", selection: $router.settingsTab) { ForEach(SettingsTab.allCases) { Text(L10n.text($0.rawValue)).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 420).padding(.top, 16)
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 500).padding(.top, 16)
             switch router.settingsTab {
             case .general: GeneralSettings()
             case .protection: Form { GuardSettings() }.formStyle(.grouped)
             case .island: Form { IslandSettings() }.formStyle(.grouped)
             case .dictation: Form { DictationSettings() }.formStyle(.grouped)
+            case .panel: Form { PanelSettings() }.formStyle(.grouped)
             }
         }
         .scrollContentBackground(.hidden)      // the window's own background, like the other sections

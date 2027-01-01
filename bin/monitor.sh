@@ -260,15 +260,18 @@ while true; do
   # background (it can take a while). Each probe starts a Node process, so with memory pressure it
   # waits until the numbers are an hour old and asks one account at a time, and it never runs while
   # memory or disk are critical. Only with the user's consent (LIMIT_PROBES=1, set by the app when AI
-  # features are on). `--alerts` prints one line per window that reached LIMIT_WARN_PCT or 100 %.
+  # features are on). `--alerts` prints one line per window that reached LIMIT_WARN_PCT or 100 %, or that
+  # runs out within LIMIT_SOON_MIN at its pace. agents.py leaves limits-hurry while an account is close to
+  # running out: only that one is asked again, sooner.
   lim_every=$LIMITS_EVERY; serial=""
-  [ "$level" -ge 2 ] && { lim_every=3600; serial="--serial"; }
+  [ -s "$MC_STATE/limits-hurry" ] && lim_every=$LIMITS_SOONER
+  [ "$level" -ge 2 ] && { [ "$lim_every" -lt "$LIMITS_EVERY" ] && lim_every=1800 || lim_every=3600; serial="--serial"; }
   if [ "${LIMIT_PROBES:-0}" = 1 ] && [ $(( now - last_limits )) -ge "$lim_every" ] && [ "$mem" -lt 2 ] && [ "$dl" -lt 2 ] && \
      ! pgrep -f "agents.py limits --refresh" >/dev/null; then
     last_limits=$now
-    ( "$MC_PYTHON" -I "$MC_DIR/bin/agents.py" limits --refresh $serial --alerts "$LIMIT_WARN_PCT" 2>/dev/null |
+    ( "$MC_PYTHON" -I "$MC_DIR/bin/agents.py" limits --refresh $serial --alerts "$LIMIT_WARN_PCT" --soon "$LIMIT_SOON_MIN" 2>/dev/null |
         while IFS=$'\t' read -r key kind title text; do
-          alert_once "$key" 864000 "$title" "$text" warn "$kind"   # once per window: the key carries its reset time
+          alert_once "$key" 864000 "$title" "$text" warn "$kind"   # once before and once at 100 %: the key carries its reset time
         done ) &
   fi
 

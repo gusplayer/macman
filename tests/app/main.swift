@@ -429,7 +429,8 @@ func pomodoroTests() {
     check([IslandActivity.sessions, .pomodoro, .media, .gauge(.cpu)].map(\.page) == [.main, .pomodoro, .music, .mac], "se abre en lo que enseña")
     m.prefs = IslandPrefs(); m.sessions = [session("1", "busy", at: now)]
     let quiet = LiveStats.shared.trouble == nil          // the real figures of this Mac: before its first reading, none
-    if quiet { check(IslandMetrics.closedWidth(m, notch: 185) == 185 + 2 * (16 + IslandMetrics.edge + IslandMetrics.between) && IslandMetrics.closedWidth(m, notch: 0) == 16 + 11 + IslandMetrics.between + 2 * IslandMetrics.edge, "mide lo que esa cosa") }
+    if quiet { check(IslandMetrics.closedWidth(m, notch: 185) == 185 + 2 * (16 + 11 + IslandMetrics.edge + IslandMetrics.between) && IslandMetrics.closedWidth(m, notch: 0) == 16 + 16 + 11 + IslandMetrics.between + 2 * IslandMetrics.edge, "mide lo que esa cosa, con el que corre") }
+    check(PixelRunner.frames.count == 4 && Set(PixelRunner.drawing).count == 4, "los cuatro pasos del que corre están bien dibujados")
     m.sessions = []; if quiet { check(IslandMetrics.closedWidth(m, notch: 185) == 185 && IslandMetrics.closedWidth(m, notch: 0) == 44, "sin nada, solo el notch; sin notch, una cara") }
     m.peek = IslandPeek(icon: "x", color: .red, title: "a", detail: "b", button: "Ver") {}
     check(IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height == 64 && IslandMetrics.size(.peek, m, notch: CGSize(width: 185, height: 32), bar: 32).height == 90, "un aviso no deja una franja vacía donde no hay notch")
@@ -1021,7 +1022,9 @@ func tabTests() {
     m.page = .awake; shot("24b-teclado-despierto", notch, .expanded); m.page = .main
     m.keyboard = false; m.selected = nil
     m.peek = IslandPeek(icon: "person.crop.circle.badge.checkmark", color: .green, title: "Cuenta personal: ya tiene cupo", detail: IslandController.roomText(.init(account: "personal", window: "five_hour", at: now), Array(m.sessions.prefix(3))), button: "Ver") {}
-    shot("23f-ya-tiene-cupo", notch, .peek); m.peek = nil
+    shot("23f-ya-tiene-cupo", notch, .peek)
+    m.peek = IslandPeek(icon: AlertCategory.limit.icon, color: Level.busy.color, title: "Cuenta personal: se agota ~vie 1 16:40", detail: "La cuenta work tiene margen (12%). Cuenta personal: 72% del límite de 5 horas. Se reinicia vie 1 18:00.", button: "Ver") {}
+    shot("23g-se-va-a-agotar", notch, .peek); m.peek = nil
     store.full = was
 }
 
@@ -1331,7 +1334,7 @@ func limitTests() {
 
     // when it is announced
     func one(_ used: Int, _ resets: Double, week: Int = 10, _ checked: Double = now) -> Limits {
-        limits(#"{"p":{"windows":{"five_hour":{"used_pct":\#(used),"resets_at":\#(resets)},"seven_day":{"used_pct":\#(week),"resets_at":\#(now + 9e5)}}}}"#, checked: checked)
+        limits(#"{"p":{"windows":{"five_hour":{"used_pct":\#(used),"resets_at":\#(resets)},"seven_day":{"used_pct":\#(week),"resets_at":\#(now + 5e5)}}}}"#, checked: checked)
     }
     var r = LimitResets()
     r.read(one(89, now + 600), now: now); check(r.next == nil, "por debajo del 90 % no se anuncia nada")
@@ -1354,6 +1357,10 @@ func limitTests() {
     check(Limits.isOver(kind, since: told, one(95, now + 3600), now: now + 3601), "a su hora se cierra, sin esperar otra lectura")
     check(Limits.isOver(kind, since: told, one(4, now + 21_000, now + 4000), now: now + 4000), "una lectura posterior con cupo también lo cierra")
     check(!Limits.isOver(kind, since: told, one(4, now + 3600, now - 60), now: now + 60), "una anterior, no")
+    let pace = { (eta: String, resets: Double) in limits(#"{"p":{"windows":{"five_hour":{"used_pct":72,"resets_at":\#(resets),"eta":\#(eta)}}}}"#, checked: now + 600) }
+    check(!Limits.isOver(kind, since: told, pace("\(now + 1800)", now + 3600), now: now + 700), "avisado antes de llegar al 90 %, sigue abierto mientras lleve ese ritmo")
+    check(Limits.isOver(kind, since: told, pace("null", now + 3600), now: now + 700), "y se cierra si ya no va a agotarse")
+    check(Limits.isOver(kind, since: told, pace("\(now + 9000)", now + 18_700), now: now + 700), "o si lo que corre ya es la ventana siguiente")
     check(!Limits.isOver(kind, since: told, nil, now: now + 3600) && Limits.isOver(kind, since: told, nil, now: told + 5 * 3600), "sin datos, cuando seguro que acabó")
     check(!Limits.isOver("limit-p-seven_day", since: told, one(4, now + 60, week: 92, now + 4000), now: now + 6 * 3600), "el semanal no se cierra con el de 5 horas")
 }
@@ -2525,6 +2532,7 @@ MainActor.assumeIsolated {
 
     askCenterTests()
     askHelperTests()
+    panelTests()
 
     swipeTests()
     hotKeyTests()
@@ -2533,7 +2541,7 @@ MainActor.assumeIsolated {
     windowTest()
     quietTests()
     raiseTest()
-    if CommandLine.arguments.count > 1 { activeTimePicture(CommandLine.arguments[1]); pictures(CommandLine.arguments[1]); focusPictures(CommandLine.arguments[1]); settingsPictures(CommandLine.arguments[1]); askSettingsPicture(CommandLine.arguments[1]) }
+    if CommandLine.arguments.count > 1 { activeTimePicture(CommandLine.arguments[1]); pictures(CommandLine.arguments[1]); focusPictures(CommandLine.arguments[1]); settingsPictures(CommandLine.arguments[1]); askSettingsPicture(CommandLine.arguments[1]); panelPictures(CommandLine.arguments[1]) }
 }
 print(failures == 0 ? "Swift: OK" : "Swift: \(failures) fallos")
 exit(failures == 0 ? 0 : 1)

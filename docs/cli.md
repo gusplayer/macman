@@ -60,7 +60,7 @@ Settings, or your Mac's. For one command, `MC_LANG=es mac-care …` or `MC_LANG=
 
 ## Other devices
 
-Off until you turn it on. The panel only looks: nothing on the Mac can be changed from it.
+Off until you turn it on, here or in Settings → Panel. The panel only looks: nothing on the Mac can be changed from it.
 
 | Command | What it does |
 |---|---|

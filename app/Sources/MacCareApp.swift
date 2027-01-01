@@ -137,23 +137,27 @@ enum WatchmanInstaller {
             if wanted, [.notRegistered, .notFound].contains(SMAppService.mainApp.status) { Prefs.openAtLogin = true }
             UserDefaults.standard.set(path, forKey: "loginItemPath")
         }
-        let plist = NSHomeDirectory() + "/Library/LaunchAgents/\(label).plist"
+        // the panel, if the user has it on, follows the app; an update restarts it by itself (panel.py)
+        if runs(PanelSetup.label, from: root) == false { order(["panel", "reload"], root) }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        let stale: Bool = {
-            guard let data = FileManager.default.contents(atPath: plist),
-                  let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-                  let args = dict["ProgramArguments"] as? [String] else { return true }
-            let prefix = (root as NSString).standardizingPath + "/"
-            return !args.contains { ($0 as NSString).standardizingPath.hasPrefix(prefix) }
-        }()
-        guard stale || UserDefaults.standard.string(forKey: versionKey) != version else { return }
+        guard runs(label, from: root) != true || UserDefaults.standard.string(forKey: versionKey) != version else { return }
+        // watch-install regenerates the plist for this root and reloads the agent
+        order(["watch-install"], root) { UserDefaults.standard.set(version, forKey: versionKey) }
+    }
+
+    /// Does that LaunchAgent run this copy of the engine? nil: there is none.
+    static func runs(_ label: String, from root: String, home: String = NSHomeDirectory()) -> Bool? {
+        guard let data = FileManager.default.contents(atPath: home + "/Library/LaunchAgents/\(label).plist") else { return nil }
+        let args = (try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])?["ProgramArguments"] as? [String] ?? []
+        let prefix = (root as NSString).standardizingPath + "/"
+        return args.contains { ($0 as NSString).standardizingPath.hasPrefix(prefix) }
+    }
+
+    private static func order(_ args: [String], _ root: String, done: @escaping () -> Void = {}) {
         DispatchQueue.global(qos: .utility).async {
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = Paths.childPATH
-            // watch-install regenerates the plist for this root and reloads the agent
-            if Subprocess.run(["/bin/bash", root + "/bin/mac-care", "watch-install"], env: env, timeout: 60)?.status == 0 {
-                UserDefaults.standard.set(version, forKey: versionKey)
-            }
+            if Subprocess.run(["/bin/bash", root + "/bin/mac-care"] + args, env: env, timeout: 60)?.status == 0 { done() }
         }
     }
 

@@ -14,7 +14,6 @@ Rough order of priority. Open an issue if you want to work on something.
   depend only on color.
 - Show the watchman under Macman's name in Login Items, instead of "bash" (`SMAppService`).
 - Use the memory compressor as a signal for the guard.
-- A switch for the panel in Settings, with the paired devices.
 - An iPhone app that uses your own iCloud, to look and get alerts. Optional, like the panel.
 
 ## Ideas

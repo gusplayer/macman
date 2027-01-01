@@ -216,6 +216,121 @@ class Limits(unittest.TestCase):
         w = agents.annotate_limits(data)["accounts"]["a"]["windows"]["five_hour"]
         self.assertAlmostEqual(w["eta"], now + 2 * 3600, delta=120)
 
+    def readings(self, points, win="five_hour", resets_in=2 * 3600, acct="personal", now=None):
+        """Writes the readings [(minutes ago, %)] and returns the accounts as the watchman would have them."""
+        now = now or time.time()
+        with open(agents.LIMITS_HISTORY, "a") as h:
+            for ago, pct in points:
+                h.write(json.dumps({"ts": now - ago * 60, "acct": acct, "win": win, "pct": pct, "resets": now + resets_in}) + "\n")
+        return {"accounts": {acct: {"provider": "claude", "loggedIn": True, "email": acct + "@x", "orgName": "o", "status": "allowed",
+                                    "windows": {win: {"used_pct": points[-1][1], "resets_at": now + resets_in}}}}}
+
+    def test_the_pace_is_the_recent_one(self):
+        window = lambda data, win="five_hour": agents.annotate_limits(data)["accounts"]["personal"]["windows"][win]
+        # two quiet hours and then a burst: it runs out in an hour, not in five
+        w = window(self.readings([(150, 0), (120, 0), (90, 0), (60, 0), (30, 25), (0, 50)]))
+        self.assertAlmostEqual(w["pace"], 50, delta=0.5)
+        self.assertAlmostEqual(w["eta"], time.time() + 3600, delta=60)
+        # the first reading of a window already has a pace: it began with nothing used
+        self.setUp()
+        self.assertAlmostEqual(window(self.readings([(0, 30)], resets_in=4.5 * 3600))["pace"], 60, delta=1)
+        self.setUp()
+        self.assertIsNone(window(self.readings([(0, 9)], resets_in=4.8 * 3600))["pace"])       # 12 minutes say nothing
+        self.setUp()
+        self.assertIsNone(window(self.readings([(150, 10), (120, 40)]))["eta"])                # nobody has looked for two hours
+
+    def test_the_weekly_pace_counts_the_nights(self):
+        window = lambda data: agents.annotate_limits(data)["accounts"]["personal"]["windows"]["seven_day"]
+        days = 86400
+        # three busy hours: at 4 % an hour it would be gone tomorrow, but a whole day is 12 %
+        w = window(self.readings([(24 * 60, 48), (180, 48), (0, 60)], "seven_day", 3 * days))
+        self.assertAlmostEqual(w["pace"], 0.5, delta=0.1)
+        self.assertIsNone(w["eta"])
+        self.setUp()
+        # the Mac was off yesterday: the average since the week began, four days ago
+        self.assertAlmostEqual(window(self.readings([(180, 48), (0, 60)], "seven_day", 3 * days))["pace"], 60 / 96, delta=0.1)
+        self.setUp()
+        self.assertIsNone(window(self.readings([(180, 2), (0, 14)], "seven_day", 6.5 * days))["pace"])  # it began this morning
+        self.setUp()
+        self.assertIsNotNone(window(self.readings([(24 * 60, 40), (0, 70)], "seven_day", 3 * days))["eta"])
+
+    def test_told_before_it_runs_out(self):
+        def rows(points, soon=60, warn=90, others=None, **k):
+            self.setUp()
+            data = self.readings(points, **k)
+            data["accounts"].update(others or {})
+            return agents.limit_alerts(agents.annotate_limits(data), warn, soon)
+        burst = [(60, 32), (30, 52), (0, 72)]                                        # 40 %/h: 42 minutes left
+        (key, kind, title, text), = rows(burst)
+        self.assertEqual(kind, "limit-personal-five_hour")
+        self.assertRegex(title, r"^Cuenta personal: se agota ~.*\d\d:\d\d$")
+        self.assertLessEqual(len(title), 40)                                          # one line of the island
+        self.assertTrue(text.startswith("Cuenta personal: 72% del límite de 5 horas. Se reinicia "), text)
+        self.assertEqual(rows(burst, soon=0), [])                                     # switched off
+        self.assertEqual(rows(burst, resets_in=45 * 60), [])                          # it starts over almost at the same time
+        self.assertEqual(rows([(60, 52), (30, 62), (0, 72)], resets_in=4 * 3600), []) # 84 minutes left: not yet
+        self.assertEqual(rows([(20, 0), (0, 35)], resets_in=4.6 * 3600), [])          # a burst when it begins
+        # the same window at 90 % is not told again, and at 100 % it is
+        now = time.time()
+        same = lambda pct: rows([(60, pct - 40), (0, pct)], now=now)[0]
+        self.assertEqual(same(72)[0], same(93)[0])
+        self.assertNotEqual(same(72)[0], same(100)[0])
+        self.assertEqual(same(100)[2], "Cuenta personal: llegó al límite de 5 horas")
+        # where to go on: the account with most room, of the same tool and signed in
+        other = lambda pct, **k: dict({"provider": "claude", "loggedIn": True, "email": "%d@x" % pct, "status": "allowed",
+                                       "windows": {"five_hour": {"used_pct": pct}, "seven_day": {"used_pct": 9}}}, **k)
+        text = rows(burst, others={"work": other(30), "home": other(20), "out": other(1, loggedIn=False), "codex": other(0, provider="codex")})[0][3]
+        self.assertTrue(text.startswith("La cuenta home tiene margen (20%). Cuenta personal: 72% del límite de 5 horas. Se reinicia "), text)
+        self.assertTrue(rows(burst, others={"work": other(80)})[0][3].endswith("Usa otra cuenta o deja las tareas pesadas para después."))
+        # the week, a day before
+        self.assertEqual(len(rows([(24 * 60, 50), (0, 80)], win="seven_day", resets_in=3 * 86400)), 1)
+        self.assertEqual(rows([(24 * 60, 50), (0, 65)], win="seven_day", resets_in=6 * 86400), [])
+
+    def test_only_the_account_about_to_run_out_is_read_sooner(self):
+        now = time.time()
+        hurried = lambda points, **k: (self.setUp(), agents.hurried(agents.annotate_limits(self.readings(points, **k)), now))[1]
+        self.assertEqual(hurried([(60, 10), (30, 30), (0, 50)]), ["personal"])        # 75 minutes left
+        self.assertEqual(hurried([(60, 68), (0, 74)]), ["personal"])
+        self.assertEqual(hurried([(60, 74), (0, 74)]), [])                            # nobody is using it
+        self.assertEqual(hurried([(60, 5), (0, 15)], resets_in=3 * 3600), [])
+        self.assertEqual(hurried([(60, 90), (0, 100)]), [])                           # it is told already
+        self.setUp()
+        busy, calm = ".claude-busy", ".claude-calm"
+        asked, saved = [], (agents.CONFIG_DIRS, agents.CODEX_HOMES, agents.claude_bin, agents.account_info, agents.probe_limits)
+        with tempfile.TemporaryDirectory() as d:
+            dirs = [os.path.join(d, n) for n in (busy, calm)]
+            for c in dirs:
+                os.makedirs(os.path.join(c, "projects", "p"))
+                write_jsonl(os.path.join(c, "projects", "p", "s.jsonl"), [])          # both in use right now
+            agents.CONFIG_DIRS, agents.CODEX_HOMES, agents.claude_bin = dirs, [], lambda: "claude"
+            agents.account_info = lambda c, b: {"loggedIn": True, "email": c}
+            use = {dirs[0]: 0.6, dirs[1]: 0.1}
+            agents.probe_limits = lambda c, b: asked.append(c) or {"status": "allowed", "unifiedWindows": {"five_hour": {"utilization": use[c], "resetsAt": now + 3.5 * 3600}}}
+            def age(seconds):
+                with open(agents.LIMITS_FILE) as f:
+                    data = json.load(f)
+                for a in data["accounts"].values():
+                    a["at"] -= seconds
+                agents.save_json(agents.LIMITS_FILE, data)
+            try:
+                if os.path.exists(agents.LIMITS_FILE):
+                    os.remove(agents.LIMITS_FILE)
+                agents.limits_data(refresh=True, only_used=True)
+                self.assertEqual(sorted(asked), sorted(dirs))
+                with open(agents.LIMITS_HURRY) as f:
+                    self.assertEqual(f.read(), agents.account_of(dirs[0]))
+                del asked[:]; age(600)
+                agents.limits_data(refresh=True, only_used=True)
+                self.assertEqual(asked, [dirs[0]])
+                del asked[:]; age(1800); use[dirs[0]] = 1.0
+                agents.limits_data(refresh=True, only_used=True)
+                self.assertEqual(sorted(asked), sorted(dirs))
+                self.assertFalse(os.path.exists(agents.LIMITS_HURRY))
+            finally:
+                agents.CONFIG_DIRS, agents.CODEX_HOMES, agents.claude_bin, agents.account_info, agents.probe_limits = saved
+                for f in (agents.LIMITS_FILE, agents.LIMITS_HURRY):
+                    if os.path.exists(f):
+                        os.remove(f)
 
     def test_one_alert_per_window_and_level(self):
         win = lambda pct: {"five_hour": {"used_pct": pct, "resets_at": time.time() + 3600}}

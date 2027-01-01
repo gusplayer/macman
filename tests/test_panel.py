@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import re
+import subprocess
 import threading
 import time
 import unittest
@@ -149,6 +150,33 @@ class Panel(unittest.TestCase):
         self.assertIsInstance(self.pair(code), str)
         self.assertEqual(self.pair(code), 403)
 
+    def test_what_settings_reads(self):
+        """The app decodes these fields (PanelSettings.swift)."""
+        panel.new_code()
+        until = summary.read_json("pairing", {})["until"]
+        self.assertEqual({k: v for k, v in panel.status().items() if k != "answers"}, {"port": panel.PORT, "code_until": until, "devices": []})
+        self.pair(panel.new_code(), User_Agent="iPhone")
+        self.pair(panel.new_code(), User_Agent="iPad")
+        s = panel.status()
+        self.assertIsNone(s["code_until"])                 # used
+        self.assertEqual([set(d) for d in s["devices"]], [{"id", "name", "paired_at", "seen_at"}] * 2)
+        self.assertFalse(panel.forget("d000000000000"))
+        self.assertTrue(panel.forget(s["devices"][0]["id"]))
+        self.assertEqual([d["name"] for d in panel.status()["devices"]], ["iPad"])
+
+    def test_a_dead_code_is_said(self):
+        panel.new_code()
+        good = summary.read_json("pairing", {})
+        for dead in (dict(good, left=0), dict(good, until=time.time() - 1), {}):
+            summary.write_json("pairing", dead)
+            self.assertIsNone(panel.status()["code_until"])
+
+    def test_an_update_restarts_it(self):
+        self.server.service_actions()
+        self.server.code = (0, self.server.code[1])         # another file, with the same date
+        self.assertRaises(SystemExit, self.server.service_actions)
+        self.server.code = self.server.version()
+
     def test_a_code_dies_after_five_wrong_tries(self):
         code = panel.new_code()
         for _ in range(panel.CODE_TRIES):
@@ -218,12 +246,22 @@ class Panel(unittest.TestCase):
 
 class Off(unittest.TestCase):
     def test_nothing_turns_it_on_by_itself(self):
-        """Only the user's own order: neither the installer, the app nor the watchman."""
+        """Only the user's own order: neither the installer, the watchman nor the app, but for its switch."""
         for folder in ("bin", "app/Sources", "app", "."):
             for f in os.listdir(os.path.join(helpers.ROOT, folder)):
                 if f.endswith((".sh", ".swift")):
                     with open(os.path.join(helpers.ROOT, folder, f), encoding="utf-8") as text:
-                        self.assertNotIn("panel on", text.read(), f)
+                        src = text.read()
+                    self.assertFalse("panel on" in src, f)
+                    if f != "PanelSettings.swift":
+                        self.assertFalse(re.search(r"PanelSetup[^\n]*\.set\(", src), f)
+                        self.assertLessEqual(set(re.findall(r'"panel",\s*([^\],]+)', src)), {'"reload"'}, f)
+
+    def test_reload_leaves_it_off(self):
+        """What the app runs when it was moved."""
+        r = subprocess.run(["/bin/bash", os.path.join(helpers.ROOT, "bin", "mac-care"), "panel", "reload"], capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertFalse(os.path.exists(os.path.expanduser("~/Library/LaunchAgents/io.github.gusplayer.mac-care.panel.plist")))
 
 
 if __name__ == "__main__":

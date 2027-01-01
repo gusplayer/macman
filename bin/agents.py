@@ -892,6 +892,11 @@ def codex_account(home, binary):
 
 
 LIMITS_HISTORY = os.path.join(STATE, "limits-history.jsonl")
+LIMITS_HURRY = os.path.join(STATE, "limits-hurry")     # accounts about to run out, one per line: monitor.sh reads them sooner
+# window: how long it lasts, the stretch its pace is measured over, the least that is enough, and how old
+# the last reading can be. The week is measured over a whole day: three busy hours say nothing of the nights
+PACE = {"five_hour": (5 * 3600, 40 * 60, 20 * 60, 90 * 60), "seven_day": (7 * 86400, 86400, 18 * 3600, 6 * 3600)}
+SOON_FROM = 40          # % used: below it, a burst when the window begins is not a pace
 
 
 def tail_lines(path, size=65536):
@@ -907,11 +912,30 @@ def tail_lines(path, size=65536):
     return lines[1:] if start else lines
 
 
-def limit_alerts(data, warn):
-    """[(key, kind, title, text)] for every window at `warn` % or at 100 %. The key names the login's
-    window and its reset time, so each window is told once per level however often it is read; two
-    folders with the same login are one alert."""
-    out = []
+def stops_soon(win, w, minutes, now):
+    """Whether at this pace the window runs out within `minutes` (the weekly one, within a day) and well
+    before it starts over: running out just before that is nothing to act on."""
+    eta = w.get("eta")
+    if not minutes or not eta or w["used_pct"] < SOON_FROM:
+        return False
+    near, spare = (minutes * 60, 15 * 60) if win == "five_hour" else (86400, 6 * 3600)
+    return eta - now <= near and (w.get("resets_at") or eta + spare) - eta >= spare
+
+
+def roomy(accounts, acct):
+    """(account, % used) of the one to go on with: same tool, half of both windows free at least."""
+    used = [(max(w["used_pct"] for w in b["windows"].values()), n) for n, b in accounts.items()
+            if n != acct and b.get("loggedIn") and not b.get("same_as") and b.get("windows")
+            and b.get("status") not in ("error", "expired") and b.get("provider") == accounts[acct].get("provider")]
+    return min(used)[::-1] if used and min(used)[0] <= 50 else None
+
+
+def limit_alerts(data, warn, soon=0):
+    """[(key, kind, title, text)] for every window that is about to run out (at `warn` %, or within `soon`
+    minutes at its pace) or that did. The key names the login's window and its reset time, so each window
+    is told once before and once at 100 %, however often it is read; two folders with the same login are
+    one alert."""
+    out, now = [], time.time()
     accounts = data.get("accounts") or {}
     for acct, a in sorted(accounts.items()):
         if a.get("same_as"):
@@ -920,25 +944,33 @@ def limit_alerts(data, warn):
         who = T("Cuenta %s") % acct if len(names) == 1 else T("Cuentas %s") % T(" y ").join(names)
         for win, label in (("five_hour", T("de 5 horas")), ("seven_day", T("semanal"))):
             w = (a.get("windows") or {}).get(win)
-            if not w or w.get("reset") or w["used_pct"] < warn:
+            if not w or w.get("reset"):
                 continue
-            full = w["used_pct"] >= 100
+            full, early = w["used_pct"] >= 100, stops_soon(win, w, soon, now)
+            if w["used_pct"] < warn and not early:
+                continue
             key = re.sub(r"[^A-Za-z0-9_-]", "_", "limit-%s-%s-%d-%d" % (
                 acct, win, round((w.get("resets_at") or 0) / 600), 100 if full else warn))
             text = T("Se reinicia %s. ") % fmt_reset(w["resets_at"]) if w.get("resets_at") else ""
-            out.append((key, "limit-%s-%s" % (acct, win), T("%s: %s límite %s") % (
-                who, T("llegó al") if full else T("%d%% del") % w["used_pct"], label),
-                text + T("Usa otra cuenta o deja las tareas pesadas para después.")))
+            title = T("%s: %s límite %s") % (who, T("llegó al") if full else T("%d%% del") % w["used_pct"], label)
+            other = roomy(accounts, acct)
+            advice = T("La cuenta %s tiene margen (%d%%). ") % other if other else T("Usa otra cuenta o deja las tareas pesadas para después.")
+            if early and not full:
+                # the island shows one line of each: the hour, and where to go on, have to fit in it
+                title = T("%s: se agota ~%s") % (who, fmt_reset(max(w["eta"], now), short=True))
+                text = T("%s: %d%% del límite %s. ") % (who, w["used_pct"], label) + text
+            text = advice + text if early and not full and other else text + advice
+            out.append((key, "limit-%s-%s" % (acct, win), title, text.strip()))
     return out
 
 
 def annotate_limits(data):
     """Windows whose reset time already passed show 0 % ("reset"); others get a forecast from the
-    readings stored in limits-history.jsonl: the pace (% per hour) over the last 3 h of the same
+    readings stored in limits-history.jsonl: the recent pace (% per hour, see PACE) of the same
     window and, if it would hit 100 % before resetting, when ("eta")."""
     now = time.time()
     hist = []
-    for line in tail_lines(LIMITS_HISTORY):
+    for line in tail_lines(LIMITS_HISTORY, 131072):
         try:
             hist.append(json.loads(line))
         except ValueError:
@@ -955,16 +987,34 @@ def annotate_limits(data):
             if resets and resets < now:
                 w.update(used_pct=0, reset=True, eta=None, pace=None)
                 continue
-            pts = [(h["ts"], h["pct"]) for h in hist if h["acct"] == acct and h["win"] == key
-                   and h.get("resets") == resets and now - h["ts"] < 3 * 3600]
             w["eta"] = w["pace"] = None
-            if len(pts) >= 2 and pts[-1][0] - pts[0][0] > 600:
-                pace = (pts[-1][1] - pts[0][1]) / ((pts[-1][0] - pts[0][0]) / 3600)
+            length, stretch, least, fresh = PACE.get(key, PACE["five_hour"])
+            pts = [(h["ts"], h["pct"]) for h in hist if h["acct"] == acct and h["win"] == key and h.get("resets") == resets]
+            if not pts or now - pts[-1][0] > fresh:
+                continue
+            if resets and pts[0][0] - (resets - length) > 600:
+                pts.insert(0, (resets - length, 0))          # it began with nothing used: the first reading already has a pace
+            last = pts[-1][0]
+            first = ([p for p in pts if last - p[0] >= stretch] or pts[:1])[-1]
+            if last - first[0] >= least:
+                pace = (pts[-1][1] - first[1]) / ((last - first[0]) / 3600)
                 w["pace"] = round(pace, 1)
-                if pace > 0.5:
-                    eta = now + (100 - w["used_pct"]) / pace * 3600
+                if pace > 0:
+                    eta = last + (100 - w["used_pct"]) / pace * 3600
                     w["eta"] = eta if not resets or eta < resets else None
     return data
+
+
+def hurried(data, now):
+    """The accounts to read again soon: their 5-hour window is close to running out, and half an hour between
+    readings is enough for it to go from 70 % to 100 % with nobody told."""
+    out = []
+    for acct, a in sorted((data.get("accounts") or {}).items()):
+        w = (a.get("windows") or {}).get("five_hour") or {}
+        if not a.get("same_as") and w.get("pace") and w["used_pct"] < 100 and (
+                w["used_pct"] >= 70 or (w.get("eta") and w["eta"] - now < 2 * 3600)):
+            out.append(acct)
+    return out
 
 
 UNUSED_MAX_AGE = 3 * 3600
@@ -983,18 +1033,20 @@ def used_since(folder, ts):
     return False
 
 
-def still_true(folder, old):
+def still_true(folder, old, recent=0):
     """The last reading of an account that nobody has used since: its limits have not moved. Each
     question starts a Node process (~5 s of CPU), so the watchman does not ask again; after 3 hours
-    it does, because the same plan can be used from the web or from another computer."""
+    it does, because the same plan can be used from the web or from another computer. Nor does it if the
+    reading is under `recent` seconds old."""
     at = (old or {}).get("at") or 0
     return bool(old and old.get("loggedIn") and old.get("status") not in ("error", "expired", None)
-                and 0 <= time.time() - at < UNUSED_MAX_AGE and not used_since(folder, at))
+                and 0 <= time.time() - at < UNUSED_MAX_AGE and (time.time() - at < recent or not used_since(folder, at)))
 
 
 def limits_data(max_age=900, refresh=False, serial=False, only_used=False):
     """Plan, login and usage windows for every account; cached `max_age` seconds. `only_used`: the
-    accounts nobody has used since their last reading keep it (see still_true)."""
+    accounts nobody has used since their last reading keep it (see still_true), and so do the ones read a
+    moment ago when this is an early look at another that is about to run out."""
     try:
         cached = json.load(open(LIMITS_FILE))
     except (OSError, ValueError):
@@ -1006,10 +1058,20 @@ def limits_data(max_age=900, refresh=False, serial=False, only_used=False):
         return {"checked": time.time(), "error": "claude CLI not found", "accounts": {}}
     import concurrent.futures as cf
     before = cached.get("accounts") or {} if only_used else {}
+    every = settings().get("LIMITS_EVERY") or ""
+    every = int(every) if every.isdigit() else 1800
+    try:
+        with open(LIMITS_HURRY) as f:
+            hurry = set(f.read().split("\n"))
+    except OSError:
+        hurry = set()
+
+    def keeps(folder, acct):
+        return still_true(folder, before.get(acct), 0 if acct in hurry else every * 0.8)
 
     def one(cdir):
         acct = account_of(cdir)
-        if still_true(cdir, before.get(acct)):
+        if keeps(cdir, acct):
             return acct, before[acct]
         info = account_info(cdir, binary)
         info["provider"] = "claude"
@@ -1029,7 +1091,7 @@ def limits_data(max_age=900, refresh=False, serial=False, only_used=False):
 
     def one_codex(home):
         acct = codex_key(home)
-        if still_true(home, before.get(acct)):
+        if keeps(home, acct):
             return acct, before[acct]
         return acct, dict(codex_account(home, cbin), at=time.time())
 
@@ -1046,7 +1108,14 @@ def limits_data(max_age=900, refresh=False, serial=False, only_used=False):
                 h.write(json.dumps({"ts": data["checked"], "acct": acct, "win": key, "pct": w["used_pct"],
                                     "resets": w.get("resets_at")}) + "\n")
     save_json(LIMITS_FILE, data)
-    return annotate_limits(data)
+    annotate_limits(data)
+    names = hurried(data, time.time())
+    if names:
+        with open(LIMITS_HURRY, "w") as f:
+            f.write("\n".join(names))
+    elif os.path.exists(LIMITS_HURRY):
+        os.remove(LIMITS_HURRY)
+    return data
 
 
 def cached_limits():
@@ -1056,21 +1125,21 @@ def cached_limits():
         return {}
 
 
-def fmt_reset(ts):
+def fmt_reset(ts, short=False):
     if not ts:
         return "?"
     d = dt.datetime.fromtimestamp(ts)
     today = dt.date.today()
     if d.date() == today:
-        return T("hoy %s") % d.strftime("%H:%M")
+        return d.strftime("%H:%M") if short else T("hoy %s") % d.strftime("%H:%M")
     days = [T("lun"), T("mar"), T("mié"), T("jue"), T("vie"), T("sáb"), T("dom")]
     return "%s %d %s" % (days[d.weekday()], d.day, d.strftime("%H:%M"))
 
 
-def cmd_limits(refresh, as_json, serial=False, alerts=None):
+def cmd_limits(refresh, as_json, serial=False, alerts=None, soon=0):
     data = limits_data(refresh=refresh, serial=serial, only_used=alerts is not None)      # alerts: the watchman
     if alerts is not None:
-        for row in limit_alerts(data, alerts):
+        for row in limit_alerts(data, alerts, soon):
             print("\t".join(" ".join(c.split()) for c in row))
         return
     if as_json:
@@ -1440,13 +1509,14 @@ def main():
     ap.add_argument("--refresh", action="store_true", help="limits: ask the API now instead of the cache")
     ap.add_argument("--serial", action="store_true", help="limits: one account at a time (memory under pressure)")
     ap.add_argument("--alerts", type=int, metavar="PCT", help="limits: print the windows at PCT %% or more, for the watchman")
+    ap.add_argument("--soon", type=int, default=0, metavar="MIN", help="limits --alerts: also the windows that run out within MIN minutes at their pace")
     ap.add_argument("--days", type=int, default=7)
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     if a.command == "usage":
         cmd_usage(a.days, a.json)
     elif a.command == "limits":
-        cmd_limits(a.refresh, a.json, a.serial, a.alerts)
+        cmd_limits(a.refresh, a.json, a.serial, a.alerts, a.soon)
     else:
         cmd_live(a.json)
 

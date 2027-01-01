@@ -51,8 +51,12 @@ Macman sends **one minimal request per account** to the smallest model. The resu
 minutes.
 
 The watchman repeats this in the background only with `LIMIT_PROBES=1`, and never while memory or disk are
-critical. It asks only for accounts used since their last reading, and every 3 hours for the rest. The
+critical. It asks only for accounts used since their last reading, and every 3 hours for the rest. An account
+whose 5-hour window is close to running out is read every 10 minutes instead of every 30. The
 setting is off in `config.sh`; the app turns it on unless you turn AI features off. Smart Care also asks once per run if the saved data is over an hour old, whatever that setting says.
+
+The forecast uses the recent pace: the last 40 to 60 minutes for the 5-hour window, and a whole day for the weekly
+one, so that a few busy hours are not taken for the whole week.
 
 For Codex, each `~/.codex` or `~/.codex-<name>` folder is an account. Its limits come with a minimal
 `codex exec` request. `codex login status` is not enough: it says "Logged in" even with an expired token.

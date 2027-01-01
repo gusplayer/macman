@@ -33,7 +33,7 @@ nearly full disk plus memory pressure made one Mac reboot itself 10 times in two
 | **Island** | An optional bar around the notch with your AI sessions, a pomodoro, what is playing, quick tools, and a gauge when something is wrong. If you turn it on, answer Claude Code's questions and permissions from there |
 | **Dictation** | Hold a key and speak: the text appears where the cursor is. Transcribed on the Mac |
 | **Assistant** | Ask "why is my Mac slow?" on any screen. It answers with real data through the MCP tools, using the `claude` or `codex` login you already have. No API keys |
-| **Panel** | Optional and off: `mac-care panel on` shows your sessions, limits and the state of the Mac on your phone, through your own private network. It only looks |
+| **Panel** | Optional and off: Settings → Panel, or `mac-care panel on`, shows your sessions, limits and the state of the Mac on your phone, through your own private network. It only looks |
 | **MCP server** | 22 tools so any agent can query the Mac: health, sessions, spend, disk, security, history |
 
 ### Answer Claude Code without leaving what you are doing

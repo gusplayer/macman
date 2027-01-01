@@ -78,6 +78,28 @@ class Loop(unittest.TestCase):
         time.sleep(1.5)
         return [r["kind"] for r in self.rows()]
 
+    def test_an_account_about_to_run_out_is_read_sooner_and_told_once(self):
+        calls = os.path.join(self.tmp.name, "calls")
+        with open(os.path.join(self.root, "bin", "agents.py"), "w") as f:
+            f.write("import sys\nif __name__ == '__main__':\n    with open(%r, 'a') as f:\n        f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+                    "    print('limit-p-five_hour-1-90\\tlimit-p-five_hour\\tCuenta p: se agota ~16:40\\tx')\n" % calls)
+        self.script("pgrep", 'case "$*" in *agents.py*) exit 1;; esac')          # the app is running, no other reading is
+        with open(os.path.join(self.state, "limits.json"), "w") as f:             # read just now
+            f.write("{}")
+        self.now()
+        self.start(LIMIT_PROBES=1, LIMITS_EVERY=600, LIMITS_SOONER=2)
+        time.sleep(4)
+        self.assertFalse(os.path.exists(calls))                                   # nobody is running out: every half an hour
+        with open(os.path.join(self.state, "limits-hurry"), "w") as f:
+            f.write("p")
+        self.assertEqual(self.wait(1), ["limit-p-five_hour"])
+        time.sleep(2.5)
+        with open(calls) as f:
+            asked = f.read().splitlines()
+        self.assertGreaterEqual(len(asked), 2)
+        self.assertEqual(asked[0], "limits --refresh --alerts 90 --soon 60")
+        self.assertEqual(len(self.rows()), 1)                                     # the same window, once
+
     def test_pressure_with_disk_to_spare_is_a_warning(self):
         self.now(pressure=2, disk=100)
         self.start()

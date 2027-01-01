@@ -16,7 +16,8 @@ class UsageClasses(unittest.TestCase):
         self.assertEqual(explore.usage_class(now - 86400), "active")
         self.assertEqual(explore.usage_class(now - 30 * 86400), "recent")
         self.assertEqual(explore.usage_class(None), "unused")
-        self.assertEqual(explore.usage_class(explore.year_start() - 86400), "unused")
+        # in January and February last year is still recent: only what is also older than 60 days is unused
+        self.assertEqual(explore.usage_class(min(explore.year_start(), now - 60 * 86400) - 86400), "unused")
 
 
 class Secrets(unittest.TestCase):

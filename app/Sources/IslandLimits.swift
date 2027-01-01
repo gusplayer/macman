@@ -101,8 +101,8 @@ extension Limits {
         guard let (account, name) = window(of: kind), let length = windows.first(where: { $0.0 == name })?.1 else { return false }
         if now >= ts + length { return true }                              // whichever it was, it has ended
         guard let w = l?.accounts?[account]?.windows?[name] else { return false }
-        if let r = w.resets_at, r > ts, r <= now { return true }
-        return (l?.checked ?? 0) > ts && w.used_pct < warn                 // a later reading says that there is room
+        if let r = w.resets_at, r > ts, r <= now || r - length > ts { return true }     // it ended, or this is already the next one
+        return (l?.checked ?? 0) > ts && w.used_pct < warn && w.eta == nil // a later reading says that there is room, and that it lasts
     }
 }
 

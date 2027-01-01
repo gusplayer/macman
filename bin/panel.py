@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The panel: this Mac's summary (summary.py) in a web page, to look at it from another device. Off until
-the user runs `mac-care panel on`.
+the user turns it on, in Settings → Panel or with `mac-care panel on`.
 
   panel.py serve                  the server (launchd runs it: launchd/io.github.gusplayer.mac-care.panel.plist)
-  panel.py pair                   a code to let one device in: ten minutes, one use
-  panel.py devices | forget <n|all>
+  panel.py pair [--json]          a code to let one device in: ten minutes, one use
+  panel.py devices | forget <n|id|all>
+  panel.py status                 for Settings, in JSON: whether it answers, its devices and until when the code is good
   panel.py names [alias|real]     whether projects and accounts go out under an alias
   panel.py alias [<name> <alias>]
   panel.py ready                  waits for the server to answer (mac-care panel on)
@@ -70,8 +71,18 @@ def new_code():
     code = "".join(secrets.choice(ALPHABET) for _ in range(8))
     s = store()
     with s.locked("devices"):
-        s.write_json("pairing", {"hash": digest(code), "until": time.time() + CODE_SECS, "left": CODE_TRIES})
+        s.write_json("pairing", {"hash": digest(code), "until": int(time.time()) + CODE_SECS, "left": CODE_TRIES})
     return code[:4] + "-" + code[4:]
+
+
+def code_until(p):
+    """When the code that is out stops being good, or None: used, expired or out of tries."""
+    return p["until"] if p and p["left"] > 0 and p["until"] >= time.time() else None
+
+
+def device_id(d):
+    """To forget one from Settings: its place in the list can change meanwhile. Never only digits, like a place."""
+    return "d" + d["hash"][:12]
 
 
 def device_name(agent):
@@ -88,7 +99,7 @@ def pair(code, login, agent):
     s = store()
     with s.locked("devices"):
         p = s.read_json("pairing", {})
-        if not p or p["left"] <= 0 or p["until"] < time.time():
+        if not code_until(p):
             return None
         if not hmac.compare_digest(typed, p["hash"]):
             s.write_json("pairing", dict(p, left=p["left"] - 1))
@@ -140,7 +151,7 @@ def texts():
     T = i18n.T
     return {
         "lang": i18n.LANG,
-        "pair_title": T("Conecta este dispositivo"), "pair_help": T("En el Mac, ejecuta «mac-care panel pair» y escribe aquí el código."),
+        "pair_title": T("Conecta este dispositivo"), "pair_help": T("En el Mac, abre Macman → Ajustes → Panel, pide un código y escríbelo aquí."),
         "pair_code": T("Código"), "pair_button": T("Conectar"),
         "pair_wrong": T("Ese código no vale. Puede haber caducado: pide otro en el Mac."),
         "loading": T("Leyendo el Mac…"), "offline": T("El Mac no contesta"), "offline_why": T("Puede estar dormido, apagado o sin red."),
@@ -240,12 +251,18 @@ class Server(http.server.ThreadingHTTPServer):
 
     def __init__(self, port):
         super().__init__(("127.0.0.1", port), Handler)
-        self.code = os.stat(__file__).st_mtime
+        self.code = self.version()
+
+    @staticmethod
+    def version():
+        """An update puts another file in its place, maybe with the same date."""
+        f = os.stat(__file__)
+        return f.st_ino, f.st_mtime
 
     def service_actions(self):
         """After an update of the app launchd starts the new one."""
         try:
-            same = os.stat(__file__).st_mtime == self.code
+            same = self.version() == self.code
         except OSError:
             same = False
         if not same:
@@ -257,7 +274,7 @@ class Server(http.server.ThreadingHTTPServer):
 
 def ready(port=PORT, secs=8):
     until = time.time() + secs
-    while time.time() < until:
+    while True:
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
             c.request("GET", "/texts.json")
@@ -265,11 +282,18 @@ def ready(port=PORT, secs=8):
                 return True
         except (OSError, http.client.HTTPException):
             pass
+        if time.time() >= until:
+            return False
         time.sleep(0.2)
-    return False
 
 
-# ---------- terminal ----------
+# ---------- terminal and Settings ----------
+
+def status():
+    s = store()
+    return {"answers": ready(secs=0), "port": PORT, "code_until": code_until(s.read_json("pairing", {})),
+            "devices": [{"id": device_id(d), "name": d["name"], "paired_at": d["paired_at"], "seen_at": d["seen_at"]} for d in s.read_json("devices", [])]}
+
 
 def show_code():
     print(T("Código para conectar un dispositivo (10 minutos, un solo uso):") + "\n\n    \033[1m%s\033[0m\n" % new_code())
@@ -290,11 +314,8 @@ def forget(which):
     s = store()
     with s.locked("devices"):
         devices = s.read_json("devices", [])
-        if which == "all":
-            left = []
-        elif which.isdigit() and 0 < int(which) <= len(devices):
-            left = [d for i, d in enumerate(devices, 1) if i != int(which)]
-        else:
+        left = [] if which == "all" else [d for i, d in enumerate(devices, 1) if which not in (str(i), device_id(d))]
+        if which != "all" and len(left) == len(devices):
             return False
         s.write_json("devices", left)
         s.write_json("pairing", {})
@@ -339,6 +360,10 @@ def main(a):
         Server(PORT).serve_forever(poll_interval=60)
     elif cmd == "ready":
         return 0 if ready() else 1
+    elif cmd == "status":
+        print(json.dumps(status(), ensure_ascii=False))
+    elif cmd == "pair" and rest == ["--json"]:
+        print(json.dumps({"code": new_code(), "until": store().read_json("pairing", {})["until"]}))
     elif cmd == "pair":
         if not ready(secs=1):
             print(T("El panel está apagado. Enciéndelo con: mac-care panel on"))

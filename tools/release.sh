@@ -44,7 +44,8 @@ PY
 }
 [ $MODE = test ] || { [ -z "$(git -C "$ROOT" status --porcelain)" ] || { echo "✗ hay cambios sin commit: la versión sale de un commit"; exit 1; }; notes >/dev/null; }
 
-"$ROOT/tests/run.sh" >/dev/null && echo "✓ tests"
+"$ROOT/tests/run.sh" >/dev/null || { echo "✗ las pruebas del motor fallan: tests/run.sh"; exit 1; }
+echo "✓ tests"
 SIGN_ID="$SIGN_ID" "$ROOT/app/build.sh" --no-install
 codesign --verify --deep --strict "$APP" && echo "✓ firma de la app"
 # nothing inside may say who built it (compiled files like to keep the folder they came from)

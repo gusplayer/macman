@@ -4,9 +4,17 @@
 source "$(dirname "$0")/lib.sh"
 H="$HOME"
 cd "$H" || exit 1   # npm/yarn/brew read config from the current folder: never a project's
-DRY=0
-[ "$1" = "--dry-run" ] && { DRY=1; shift; }
-[ $# -gt 0 ] || { echo "$(T uso usage): clean.sh [--dry-run] caches|xcode|pkg|builds|deps|installers|all-safe"; exit 1; }
+# Every argument is read before anything is deleted: a preview never turns into a real run because of
+# where the flag is, and a typo deletes nothing.
+DRY=0; CATS=""
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY=1;;
+    all-safe|caches|xcode|pkg|builds|deps|installers) CATS="$CATS $arg";;
+    *) echo "$(T "categoría desconocida" "unknown category"): $arg. $(T "No se borró nada" "Nothing was deleted")" >&2; exit 1;;
+  esac
+done
+[ -n "$CATS" ] || { echo "$(T uso usage): clean.sh [--dry-run] caches|xcode|pkg|builds|deps|installers|all-safe"; exit 1; }
 
 del() { # paths...
   if [ $DRY = 1 ]; then local p; for p in "$@"; do [ -e "$p" ] && rm_allowed "$p" && ! is_excluded "$p" && echo "  $WOULD_DELETE $(human "$(size_kb "$p")")  $p"; done
@@ -60,11 +68,10 @@ c_installers() {
 }
 
 before=$(free_kb)
-for cat in "$@"; do
+for cat in $CATS; do   # only known words, checked above
   case "$cat" in
-    all-safe) set -- caches xcode pkg builds installers; for c in "$@"; do echo "→ $c"; "c_$c"; done;;
-    caches|xcode|pkg|builds|deps|installers) echo "→ $cat"; "c_$cat";;
-    *) echo "$(T "categoría desconocida" "unknown category"): $cat"; exit 1;;
+    all-safe) for c in caches xcode pkg builds installers; do echo "→ $c"; "c_$c"; done;;
+    *) echo "→ $cat"; "c_$cat";;
   esac
 done
 after=$(free_kb)
@@ -75,5 +82,5 @@ if [ $DRY = 0 ]; then
   msg="$(T Liberado Freed): $(human $freed)"
   [ "$qkb" -gt 0 ] && msg="$msg · $(T "en cuarentena $(human "$qkb") (se puede restaurar 7 días; mac-care quarantine)" "in quarantine $(human "$qkb") (can be restored for 7 days; mac-care quarantine)")"
   echo "$msg  ·  $(T "libres ahora" "free now"): $(human "$after")"
-  log "clean $* freed $(human $freed) quarantined $(human "$qkb")"
+  log "clean$CATS freed $(human $freed) quarantined $(human "$qkb")"
 fi

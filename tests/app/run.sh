@@ -10,7 +10,7 @@ trap '/bin/rm -rf "$OUT"' EXIT
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -O -wmo -o "$OUT/macman-answer" "$ROOT"/app/Shared/*.swift "$ROOT"/app/Answer/*.swift & answer=$!
 xcrun swiftc -swift-version 5 -j "$(sysctl -n hw.ncpu)" -D TESTING -emit-localized-strings -emit-localized-strings-path "$OUT/texts" -target "$(uname -m)-apple-macos14.0" -F "$ROOT/vendor/sparkle" -framework Sparkle \
   -Xlinker -rpath -Xlinker "$ROOT/vendor/sparkle" -o "$OUT/tests" \
-  "$ROOT"/app/Shared/*.swift "$ROOT"/app/Sources/*.swift "$ROOT"/app/Dictation/{Controller,Engine,KeyMonitor,TextInserter}.swift "$ROOT"/tests/app/{main,english,homescreen}.swift
+  "$ROOT"/app/Shared/*.swift "$ROOT"/app/Sources/*.swift "$ROOT"/app/Dictation/{Controller,Engine,KeyMonitor,TextInserter}.swift "$ROOT"/tests/app/{main,english,homescreen,panel}.swift
 wait $media; wait $answer
 /usr/bin/python3 -I "$ROOT/tools/l10n.py" check "$OUT/texts"
 # signed as this test's own: they check each other

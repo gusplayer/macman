@@ -431,10 +431,10 @@ struct IslandSessionRow: View {
         Button { if let ask { AskCenter.shared.open(ask) } else { controller.visit(s) } } label: {
             HStack(spacing: 8) {
                 ProviderBadge(isCodex: s.provider == .codex, size: 18).opacity(quiet ? 0.5 : 1)
-                    .overlay(alignment: .bottomTrailing) {      // blue bubble: it waits for you; white: at work; green check: it finished
-                        if !quiet {
-                            Image(systemName: s.isWaiting ? "bubble.left.fill" : (failed ? "exclamationmark.circle.fill" : (done ? "checkmark.circle.fill" : "circle.fill"))).font(.system(size: s.isWaiting || done ? 9 : 7))
-                                .foregroundStyle(s.isWaiting ? Color.waits : (failed ? .orange : (done ? .green : .white))).padding(1).background(.black, in: .circle).offset(x: 4, y: 3)
+                    .overlay(alignment: .bottomTrailing) {      // blue bubble: it waits for you; green check: it finished. At work, the runner says it
+                        if !quiet, !s.isBusy {
+                            Image(systemName: s.isWaiting ? "bubble.left.fill" : (failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill")).font(.system(size: 9))
+                                .foregroundStyle(s.isWaiting ? Color.waits : (failed ? .orange : .green)).padding(1).background(.black, in: .circle).offset(x: 4, y: 3)
                         }
                     }
                     .frame(width: 22)
@@ -442,6 +442,7 @@ struct IslandSessionRow: View {
                 if let hint { Text(hint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).frame(minWidth: 44, alignment: .leading) }
                 RowLine(text: line)
                 if let full { ContextMark(part: full) }
+                if s.isBusy, ask == nil { PixelRunner(pixel: 1.5, seed: s.pid) }
                 Text(what).font(.system(size: 11, weight: s.isWaiting ? .semibold : .medium)).fixedSize()
                     .foregroundStyle(lost || failed ? Color.orange : (s.isWaiting || ask != nil ? .waits : (done ? .green : .white.opacity(s.isBusy ? 0.9 : 0.6))))
                 // a button only on what asks for something; the rest of the rows lead to theirs all the same

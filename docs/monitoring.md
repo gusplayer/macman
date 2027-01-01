@@ -49,9 +49,12 @@ There is one alert per topic, sent when it starts or gets worse.
 | Disk | low | Under 25 GB |
 | Disk | **critical** | Under 10 GB, or filling so fast that 15 minutes or less remain |
 | CPU | warning | The same process over 150 % in two checks in a row |
-| Plan limits | warning | An account reaches 90 % or 100 % of its 5-hour or weekly window |
+| Plan limits | warning | An account is about to run out of its 5-hour or weekly window (see below), and when it reaches 100 % |
 | Reboot after a freeze | **critical** | macOS left a new reset or panic report |
 
+- Plan limits are told once before they run out and once when they do. Before is whichever comes first: 90 % used, or a pace that
+  empties the 5-hour window within an hour (`LIMIT_SOON_MIN`), or the weekly one within a day. The alert says when it runs out and
+  which other account has room.
 - A critical alert repeats every 2 hours while it lasts. The disk one also repeats each time another
   2 GB are lost.
 - "Back to normal" comes silently, after 10 calm minutes.

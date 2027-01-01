@@ -47,7 +47,8 @@ at both sides of it; on other displays it is a small pill.
   error is orange and says why. An unanswered question is repeated after 5 minutes and when you come back to the Mac.
   To hide the text: Settings → Island → Show the text in notices.
 - **AI limits**: the account card shows the fullest account among those with sessions open, when it runs out or resets, and how
-  many sessions depend on it. Press it to see all your accounts. Macman tells you when an account that was nearly full has room again.
+  many sessions depend on it. Press it to see all your accounts. Macman warns you before an account runs out,
+  going by your pace, and tells you when one that was nearly full has room again.
 - **Keyboard**: turn on a shortcut in Settings → Island to open the island (⌃⌥⌘I) or go to the next session that waits (⌃⌥⌘J).
   Inside, up and down pick a session and Return goes to it, left and right turn the page, numbers press the buttons, and Escape closes it.
 - Closing an app, restarting and shutting down need a second click.
@@ -101,6 +102,13 @@ AI features are off.
 On macOS, child processes inherit permissions. If Macman had the microphone, so would the `claude` process
 behind the assistant. Only the helper has those permissions. It runs from its own copy in the data folder,
 and talks to the app through a local socket that checks code signatures.
+
+## Panel
+
+Off by default. Settings → Panel turns on a web page with this Mac's summary, for your phone or another computer. It only looks.
+
+- Settings shows the code for each device, the steps with [Tailscale](https://tailscale.com) and the devices connected, and forgets the ones you choose.
+- The same from the terminal: [`mac-care panel`](cli.md#other-devices). What leaves the Mac: [privacy](privacy.md).
 
 ## Assistant
 

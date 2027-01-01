@@ -4,14 +4,18 @@
 
 - **It updates itself**: from this version on, the downloaded app looks for a new one once a day and checks its signature
   before installing it. You can turn it off in Settings → General. A copy that you build yourself never looks for updates.
+- **Fixed: a cleanup preview could delete for real.** `mac-care clean all-safe --dry-run` ignored the flag unless it came first. It now works
+  in any position, and a mistyped category deletes nothing.
+- The island's cleanup button says "Clean up 1.1 GB": "Free 1.1 GB" read like the space you had left.
 - **A calmer island**: closed, it shows one thing at a time (your AI sessions, the pomodoro or what is playing), with anything else in
   small capsules beside it. A gauge only appears when something is wrong. The old view is in Settings → Island → When closed, show.
 - **Pages in the open island**: sessions, your Mac, your time and what is playing. Swipe with two fingers to turn the page, down to
   open it, up to close it or put a notice away.
+- **A little runner made of pixels** in the island while a session works. It stands still if you use Reduce Motion.
 - **Simpler notices**: an icon, a title and a line, and you can press anywhere on them.
-- **A panel for your other devices**, off by default: `mac-care panel on` shows your AI sessions, limits, the state of the Mac and its
-  alerts in a web page you open from your phone through a private network such as Tailscale. It only looks. `mac-care summary` prints
-  exactly what it lets out: no conversations, commands, folders or emails, and projects go under an alias.
+- **A panel for your other devices**, off by default: turn it on in Settings → Panel to see your AI sessions, limits, the state of the
+  Mac and its alerts in a web page you open from your phone through a private network such as Tailscale. It only looks. Settings gives
+  you the code for each device and forgets the ones you choose. `mac-care summary` prints exactly what it lets out: no conversations, commands, folders or emails, and projects go under an alias.
 - **A calmer home screen**: how your Mac is, with one button; three figures; one list of what to improve; and what is going on.
   Each problem shows once.
 - **A cleaner assistant**: only the conversation and the box to type in, with the account and the model in one menu. It says what
@@ -25,6 +29,8 @@
 - **Keyboard**: turn on a shortcut to open the island or go to the session that waits. Off by default.
 - **AI limits**: the account that can stop you, when it runs out and how many sessions depend on it, plus a notice when it has
   room again.
+- **Warned before you run out**: if at your pace the 5-hour window ends within an hour, or the weekly one within a day, you are told
+  when, and which other account has room. Before, it could tell you once it was already over.
 - **Fewer interruptions**: during a pomodoro or a call the island keeps what can wait and sums it up at the end.
 - **A complete pomodoro**: your own times, today's count, voice, and it survives restarting the app.
 - **In a call**: the island hides what your sessions wrote and mutes the microphone for the whole Mac with one button.

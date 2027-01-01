@@ -28,7 +28,7 @@ Macman has no server, no account and no telemetry. What it learns stays in
 | GitHub, for updates | Once a day, only in the downloaded app. You can turn it off in Settings → General | A normal web request to a static file, and the download when there is a new version |
 | YouTube | You put a video under the island | What its embedded player sends. No cookies are kept |
 | Apple | You download a dictation language | Handled by macOS |
-| Your own devices | You turn on the panel (`mac-care panel on`) and pair them | The summary that `mac-care summary` prints: health, limits, spend, sessions and alerts. No conversations, commands, folders or emails; projects and accounts under an alias unless you choose their names |
+| Your own devices | You turn on the panel (Settings → Panel, or `mac-care panel on`) and pair them | The summary that `mac-care summary` prints: health, limits, spend, sessions and alerts. No conversations, commands, folders or emails; projects and accounts under an alias unless you choose their names |
 
 Building from source also downloads Python and Sparkle from GitHub.
 
@@ -39,7 +39,7 @@ names are confidential.
 ## Turning things off
 
 - Quiet during calls, the text in notices and answering Claude Code: Settings → Island.
-- The panel: `mac-care panel off`. It is off unless you turned it on.
+- The panel: Settings → Panel, or `mac-care panel off`. It is off unless you turned it on.
 - AI features can be turned off in the app's settings.
 - Measuring your time: Settings → General → Measure your time at the Mac. What was recorded is in the `activity` folder.
 - `LIMIT_PROBES=0` stops the watchman's background plan checks. The app sets it to 1 unless AI features are

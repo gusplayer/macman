@@ -60,7 +60,7 @@ extension IslandMetrics {
     /// Fixed for each thing, so the island does not move with every reading.
     @MainActor static func cells(_ a: IslandActivity, _ m: IslandModel) -> (left: CGFloat, right: CGFloat) {
         switch a {
-        case .sessions: return (CGFloat(m.shownProviders.count) * 18 - 2, (m.count.kind == .waiting ? 15 : 0) + (m.count.n > 9 ? 18 : 11))
+        case .sessions: return (CGFloat(m.shownProviders.count) * 18 - 2, (m.count.kind == .waiting ? 15 : (m.count.kind == .busy ? 16 : 0)) + (m.count.n > 9 ? 18 : 11))
         case .pomodoro: return (16, 42)
         case .media: return (mediaCell, mediaCell)
         case .mic: return (micCell, 0)
@@ -130,6 +130,7 @@ struct SessionCount: View {
         let (n, kind) = model.count
         HStack(spacing: 4) {
             if kind == .waiting { Image(systemName: "bubble.left.fill").font(.system(size: 10)).foregroundStyle(Color.waits) }
+            if kind == .busy { PixelRunner() }
             Text(verbatim: "\(n)").font(.system(size: 13, weight: .semibold)).foregroundStyle(model.countColor).rolls(n)
         }
         .lineLimit(1).fixedSize()

@@ -157,6 +157,17 @@ class CleanPreview(unittest.TestCase):
             self.assertFalse(os.path.exists(gradle))
             self.assertTrue(os.path.exists(keep))
 
+    def test_a_preview_or_a_typo_never_deletes(self):
+        with tempfile.TemporaryDirectory() as home:
+            gradle = os.path.join(home, ".gradle", "caches", "modules")
+            os.makedirs(gradle)
+            for args in (("pkg", "--dry-run"), ("pkg", "--dry-run", "builds")):
+                self.assertIn(".gradle/caches", self.clean(home, *args), args)
+                self.assertTrue(os.path.isdir(gradle), args)
+            for args in (("pkg", "--dryrun"), ("pkg", "nope"), ("pkg", ""), ("--dry-run",), ()):
+                self.assertEqual(self.clean(home, *args).count("→"), 0, args)
+                self.assertTrue(os.path.isdir(gradle), args)
+
     def test_preview_and_real_run_share_the_rule(self):
         with tempfile.TemporaryDirectory() as home:
             ok = [home + p for p in ("/a/b/c", "/.gradle/caches", "/Library/Caches/x")]

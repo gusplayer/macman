@@ -42,7 +42,7 @@ if [ $DEV = 0 ]; then
   # what the engine never imports (checked with -X importtime on every command); ~3 MB per tree
   for py in python python-x86_64; do
     L="$BUNDLE/Contents/Resources/$py/lib/python3.12"
-    rm -rf "$L"/{asyncio,email,http,unittest,sqlite3,xmlrpc,wsgiref,curses,dbm,tomllib,venv,zoneinfo,turtle.py,_pydecimal.py,pydoc.py}
+    rm -rf "$L"/{asyncio,unittest,sqlite3,xmlrpc,wsgiref,curses,dbm,tomllib,venv,zoneinfo,turtle.py,_pydecimal.py,pydoc.py}
     rm -f "$L"/lib-dynload/{_crypt,_dbm,_gdbm,_curses,_curses_panel,_sqlite3}*.so
     strip -x "$BUNDLE/Contents/Resources/$py/bin/python3.12"   # symbols only: ~2 MB each
   done

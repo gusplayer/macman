@@ -21,7 +21,7 @@ export PYTHONDONTWRITEBYTECODE=1   # never write __pycache__ (inside the app it 
 
 source "$BIN/lang.sh"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-PANEL="io.github.gusplayer.mac-care.panel"      # off until `mac-care panel on`
+PANEL="io.github.gusplayer.mac-care.panel"      # off until Settings → Panel or `mac-care panel on`
 PANEL_PLIST="$HOME/Library/LaunchAgents/$PANEL.plist"
 
 # agent_on <label> <plist>: writes the LaunchAgent from its template and (re)starts it
@@ -152,6 +152,8 @@ case "$1" in
         T "Panel apagado: ningún dispositivo puede ver este Mac." "Panel off: no device can see this Mac."; echo
         command -v tailscale >/dev/null && { T "Si lo publicaste con Tailscale, quítalo también: tailscale serve --https=443 off" "If you published it with Tailscale, take that down too: tailscale serve --https=443 off"; echo; }
         exit 0;;
+      reload)      # the app, when it was moved: never turns on what is off
+        [ ! -f "$PANEL_PLIST" ] || agent_on "$PANEL" "$PANEL_PLIST"; exit;;
       "")
         if [ -f "$PANEL_PLIST" ]; then T "Panel encendido. Dispositivos conectados:" "Panel on. Connected devices:"; echo; exec "$MC_PYTHON" -I "$BIN/panel.py" devices; fi
         T "Panel apagado. Enciéndelo con: mac-care panel on" "Panel off. Turn it on with: mac-care panel on"; echo;;
