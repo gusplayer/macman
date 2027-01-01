@@ -167,7 +167,7 @@ struct IslandPrefs: Equatable {
 enum IslandMode: Equatable { case hidden, compact, peek, expanded, dictation, reply }
 /// The first four are the tabs at the top; the rest open from one of them and go back to it.
 enum IslandPage: Hashable {
-    case main, mac, time, music, power, awake, pomodoro, memory, cpu, disk, profiles, sessions, scan, meanwhile, ask, limits
+    case main, mac, time, music, power, awake, pomodoro, memory, cpu, disk, profiles, sessions, scan, meanwhile, ask, limits, talk
 
     var isTab: Bool { [.main, .mac, .time, .music].contains(self) }
     /// Where it goes back to; nil: to the tab it was opened from.
@@ -278,6 +278,9 @@ final class IslandModel {
     var meanwhile: [IslandPeek] = []    // what was held, for its page
     var keyboard = false                // opened with its shortcut: the numbers press the buttons
     var selected: String?               // the session that Return goes to
+    var talkOf: LiveSession?            // whose conversation is being read
+    var talk: SessionTalk?
+    var talkMissing = false             // there was nothing to read
 
     /// What there is to see, in the order of the swipes. The music comes last: it comes and goes without moving the others.
     var tabs: [IslandPage] { [.main, .mac, .time] + (media != nil || tab == .music ? [.music] : []) }
@@ -421,6 +424,7 @@ enum IslandMetrics {
             case .memory, .cpu, .disk: h = max(main, 30 + gap + CGFloat(pageRows) * row)
             case .ask: h = max(main, AskCenter.shared.page.map(AskCard.height) ?? 0)
             case .limits: h = max(main, 30 + gap + LimitsPage.height)
+            case .talk: h = max(main, 30 + gap + TalkPage.height)
             }
             return CGSize(width: max(width, resting), height: bar + 4 + h + bottom)
         }
@@ -951,7 +955,7 @@ final class IslandController: NSObject {
         case (.compact, .down): pin(s); update(); IslandTouch.tick()
         case (.peek, .up): dismissPeek()
         case (.reply, .up): dismissReply()
-        case (.expanded, .up): close()
+        case (.expanded, .up): if model.page != .talk { close() }        // there it scrolls
         case (.expanded, .left): turn(1)
         case (.expanded, .right): model.page.isTab ? turn(-1) : back()
         default: break
@@ -997,6 +1001,16 @@ final class IslandController: NSObject {
             if model.prefs.tools.contains(.clean) || LiveStats.shared.diskLevel > .ok, LiveStats.shared.memLevel == .ok, !LiveStats.shared.cpuBusy { CleanEstimate.shared.refresh(olderThan: 6 * 3600) }
         case .disk: CleanEstimate.shared.refresh(olderThan: 600)
         case .scan: ScanStore.shared.refresh(); update()
+        case .talk:
+            reading = Task { [weak self] in
+                while !Task.isCancelled, let self, let s = self.model.talkSession {
+                    let t = await TalkReader.shared.talk(s)
+                    guard !Task.isCancelled else { return }
+                    if t != self.model.talk { self.model.talk = t }
+                    self.model.talkMissing = t == nil
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
         case .memory, .cpu:
             model.appOrder = Self.appRows(store?.apps ?? [], byCPU: page == .cpu, order: []).map(\.app)
             reading = Task { [weak self] in
@@ -1032,6 +1046,7 @@ final class IslandController: NSObject {
         model.appOrder = []
         disarm?.cancel()
         reading?.cancel()
+        if page != .talk, model.talkOf != nil { forgetTalk() }
         if isOpen { model.freeze() } else { model.thaw() }
     }
 
@@ -1310,6 +1325,21 @@ final class IslandController: NSObject {
         reset(to: page)
         update()
         read(page)
+    }
+
+    /// What was said in a session, without leaving for its terminal. It takes a while to read: the island stays
+    /// open until a click somewhere else. What cannot be read here is opened where it is.
+    func openTalk(_ s: LiveSession) {
+        guard model.canRead(s) else { return visit(s) }
+        (model.talkOf, model.talk, model.talkMissing) = (s, nil, false)
+        model.done[s.sessionId] = nil             // seen
+        open(.talk)
+        if pinned == nil, let here = surfaces.first(where: { $0.mode == .expanded }) { pin(here); update() }
+    }
+
+    private func forgetTalk() {
+        (model.talkOf, model.talk, model.talkMissing) = (nil, nil, false)
+        Task { await TalkReader.shared.forget() }
     }
 
     func open(_ w: IslandWidget) {

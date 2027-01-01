@@ -35,9 +35,14 @@ enum TextBlock: Equatable {
 
 struct AnswerText: View, Equatable {
     let text: String
+    var selectable = true
     var body: some View {
+        if selectable { laid.textSelection(.enabled) } else { laid }
+    }
+
+    private var laid: some View {
         let blocks = TextBlock.parse(text)
-        VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { i, b in
                 Group {
                     switch b {
@@ -56,7 +61,7 @@ struct AnswerText: View, Equatable {
                 .padding(.top, i == 0 ? 0 : isItem(b) && isItem(blocks[i - 1]) ? 6 : DS.Space.m)
             }
         }
-        .lineSpacing(3).textSelection(.enabled)
+        .lineSpacing(3)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

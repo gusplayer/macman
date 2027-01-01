@@ -417,7 +417,7 @@ func sessionText(_ s: LiveSession, done: Bool, failed: Bool = false, now: Date =
     return what + (time.map { " · " + $0 } ?? "")
 }
 
-/// The whole row goes to the session.
+/// The row leads to what was said in it; its end, to where the session is.
 struct IslandSessionRow: View {
     let s: LiveSession
     let model: IslandModel
@@ -428,41 +428,53 @@ struct IslandSessionRow: View {
         let failed = done && model.failure(s) != nil, line = model.line(s), full = model.nearlyFull(s)
         let ask = AskCenter.shared.pending(s)       // it can be answered here
         let hint = model.hint(s), what = lost ? L("No encuentro su ventana") : (ask?.fromAgent == true ? L("Un subagente pide permiso") : sessionText(s, done: done, failed: failed))
-        Button { if let ask { AskCenter.shared.open(ask) } else { controller.visit(s) } } label: {
-            HStack(spacing: 8) {
-                ProviderBadge(isCodex: s.provider == .codex, size: 18).opacity(quiet ? 0.5 : 1)
-                    .overlay(alignment: .bottomTrailing) {      // blue bubble: it waits for you; green check: it finished. At work, the runner says it
-                        if !quiet, !s.isBusy {
-                            Image(systemName: s.isWaiting ? "bubble.left.fill" : (failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill")).font(.system(size: 9))
-                                .foregroundStyle(s.isWaiting ? Color.waits : (failed ? .orange : .green)).padding(1).background(.black, in: .circle).offset(x: 4, y: 3)
+        HStack(spacing: 8) {
+            Button { if let ask { AskCenter.shared.open(ask) } else { controller.openTalk(s) } } label: {
+                HStack(spacing: 8) {
+                    ProviderBadge(isCodex: s.provider == .codex, size: 18).opacity(quiet ? 0.5 : 1)
+                        .overlay(alignment: .bottomTrailing) {      // blue bubble: it waits for you; green check: it finished. At work, the runner says it
+                            if !quiet, !s.isBusy {
+                                Image(systemName: s.isWaiting ? "bubble.left.fill" : (failed ? "exclamationmark.circle.fill" : "checkmark.circle.fill")).font(.system(size: 9))
+                                    .foregroundStyle(s.isWaiting ? Color.waits : (failed ? .orange : .green)).padding(1).background(.black, in: .circle).offset(x: 4, y: 3)
+                            }
                         }
-                    }
-                    .frame(width: 22)
-                Text(s.label).lineLimit(1).foregroundStyle(.white.opacity(quiet && !hover ? 0.75 : 1)).layoutPriority(1)
-                if let hint { Text(hint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).frame(minWidth: 44, alignment: .leading) }
-                RowLine(text: line)
-                if let full { ContextMark(part: full) }
-                if s.isBusy, ask == nil { PixelRunner(pixel: 1.5, seed: s.pid) }
-                Text(what).font(.system(size: 11, weight: s.isWaiting ? .semibold : .medium)).fixedSize()
-                    .foregroundStyle(lost || failed ? Color.orange : (s.isWaiting || ask != nil ? .waits : (done ? .green : .white.opacity(s.isBusy ? 0.9 : 0.6))))
-                // a button only on what asks for something; the rest of the rows lead to theirs all the same
-                if s.isWaiting || ask != nil {
-                    Text(ask == nil ? "Ir" : "Contestar").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
-                        .fixedSize().padding(.horizontal, 10).padding(.vertical, 4).background(Color.waits.opacity(hover ? 0.85 : 1), in: .capsule)
-                } else {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(hover ? 0.8 : 0.3)).frame(width: 12)
+                        .frame(width: 22)
+                    Text(s.label).lineLimit(1).foregroundStyle(.white.opacity(quiet && !hover ? 0.75 : 1)).layoutPriority(1)
+                    if let hint { Text(hint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).frame(minWidth: 44, alignment: .leading) }
+                    RowLine(text: line)
+                    if let full { ContextMark(part: full) }
+                    if s.isBusy, ask == nil { PixelRunner(pixel: 1.5, seed: s.pid) }
+                    Text(what).font(.system(size: 11, weight: s.isWaiting ? .semibold : .medium)).fixedSize()
+                        .foregroundStyle(lost || failed ? Color.orange : (s.isWaiting || ask != nil ? .waits : (done ? .green : .white.opacity(s.isBusy ? 0.9 : 0.6))))
                 }
+                .frame(height: IslandMetrics.row)
+                .contentShape(Rectangle())
             }
-            .padding(.leading, 4).padding(.trailing, 6)
-            .frame(height: IslandMetrics.row)
-            .background(.white.opacity(model.selected == s.sessionId ? 0.16 : (hover ? 0.08 : 0)), in: .rect(cornerRadius: 8))
-            .overlay { if model.selected == s.sessionId { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.5)) } }      // the one Return goes to
-            .contentShape(Rectangle())
+            .buttonStyle(.islandWide)
+            .help(help(ask != nil))
+            .accessibilityLabel(spoken(ask != nil, hint, what))
+            // bright only on what asks for something
+            Button { if let ask { AskCenter.shared.open(ask) } else { controller.visit(s) } } label: {
+                Group {
+                    if s.isWaiting || ask != nil {
+                        Text(ask == nil ? "Ir" : "Contestar").font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
+                            .fixedSize().padding(.horizontal, 10).padding(.vertical, 4).background(Color.waits.opacity(hover ? 0.85 : 1), in: .capsule)
+                    } else {
+                        Image(systemName: "arrow.up.forward").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(hover ? 0.9 : 0.35)).frame(width: 22)
+                    }
+                }
+                .frame(height: IslandMetrics.row)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.island)
+            .help("Abrir su terminal")
+            .accessibilityLabel(L("Ir a \(s.label)")).accessibilityHidden(ask != nil)      // the row does the same
         }
-        .buttonStyle(.islandWide).onHover { hover = $0 }
+        .padding(.leading, 4).padding(.trailing, 6)
+        .background(.white.opacity(model.selected == s.sessionId ? 0.16 : (hover ? 0.08 : 0)), in: .rect(cornerRadius: 8))
+        .overlay { if model.selected == s.sessionId { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.5)) } }      // the one Return goes to
+        .onHover { hover = $0 }
         .padding(.horizontal, -4)
-        .help(help(ask != nil))
-        .accessibilityLabel(spoken(ask != nil, hint, what))
     }
 
     /// With the shortcut, on the one it goes to.
@@ -472,7 +484,7 @@ struct IslandSessionRow: View {
         return text + "\n\n" + key
     }
     private func spoken(_ asks: Bool, _ hint: String?, _ what: String) -> String {
-        let name: String = asks ? L("Contestar a \(s.label)") : L("Ir a \(s.label)")
+        let name: String = asks ? L("Contestar a \(s.label)") : (model.canRead(s) ? L("Leer \(s.label)") : L("Ir a \(s.label)"))
         return [name, hint, what].compactMap { $0 }.joined(separator: ", ") + model.spoken(s)
     }
 }
@@ -524,6 +536,7 @@ struct IslandPageView: View {
             case .scan: ScanPage(controller: controller)
             case .ask: AskPage(controller: controller)
             case .limits: LimitsPage(model: model, controller: controller, store: store)
+            case .talk: TalkPage(model: model, controller: controller)
             case .main:
                 sessions
                 tools

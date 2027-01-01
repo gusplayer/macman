@@ -360,7 +360,8 @@ final class AlertCenter: NSObject, ObservableObject, UNUserNotificationCenterDel
         let start = info["start"] as? String
         let island = info["island"] as? String
         Task { @MainActor in
-            if let island, action == UNNotificationDefaultActionIdentifier, let p = AlertCenter.shared.missed.removeValue(forKey: island) { p.run(); return completionHandler() }
+            // its "Ver detalles" too: these are not in the history of alerts
+            if let island, let p = AlertCenter.shared.missed.removeValue(forKey: island) { p.run(); return completionHandler() }
             AlertCenter.shared.handle(action: action, kind: kind, title: title, message: message, pid: pid, start: start, ts: ts)
             completionHandler()
         }

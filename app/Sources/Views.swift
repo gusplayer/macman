@@ -462,10 +462,19 @@ func relative(_ ts: Double) -> String {
 struct MenuBarView: View {
     @EnvironmentObject var store: Store
     @ObservedObject private var alerts = AlertCenter.shared
+    @ObservedObject private var updates = Updates.shared
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let v = updates.waiting {
+                HStack {
+                    Label("Macman \(v) está lista", systemImage: "arrow.down.circle.fill").font(.callout)
+                    Spacer(minLength: 4)
+                    Button("Actualizar…") { updates.check() }.controlSize(.small)
+                }
+                Divider()
+            }
             if let h = store.health, let st = store.status {
                 HStack {
                     Image(systemName: st.level.symbol).foregroundStyle(st.level.color).font(.title2)

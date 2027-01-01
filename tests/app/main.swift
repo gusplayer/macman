@@ -2519,7 +2519,7 @@ if CommandLine.arguments.dropFirst().first == "--window" {
     }
     exit(0)
 }
-workTests(); tailOfSessionTests(); reminderTests(); tailCost(); askTests(); limitTests(); islandKeyTests(); summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); mediaTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); englishTests(); placeTests(); textTests(); sessionTests(); trendTests(); prefsTests(); activeTimeTests(); reportTests(); homeTests()
+workTests(); tailOfSessionTests(); reminderTests(); tailCost(); talkCost(); askTests(); limitTests(); islandKeyTests(); summaryTests(); profileTests(); boardTests(); helperTests(); proposalTests(); mediaTests(); moodTests(); tabTests(); talkKeyTests(); orderKeyTests(); tailTests(); orderTests(); taskTests(); englishTests(); placeTests(); textTests(); sessionTests(); trendTests(); prefsTests(); activeTimeTests(); reportTests(); homeTests()
 pomodoroCountTests(); pomodoroVoiceTests(); callTests(); heldTests()
 MainActor.assumeIsolated {
     _ = NSApplication.shared
@@ -2533,6 +2533,8 @@ MainActor.assumeIsolated {
     askCenterTests()
     askHelperTests()
     panelTests()
+    talkTests()
+    updateTests()
 
     swipeTests()
     hotKeyTests()
@@ -2541,7 +2543,7 @@ MainActor.assumeIsolated {
     windowTest()
     quietTests()
     raiseTest()
-    if CommandLine.arguments.count > 1 { activeTimePicture(CommandLine.arguments[1]); pictures(CommandLine.arguments[1]); focusPictures(CommandLine.arguments[1]); settingsPictures(CommandLine.arguments[1]); askSettingsPicture(CommandLine.arguments[1]); panelPictures(CommandLine.arguments[1]) }
+    if CommandLine.arguments.count > 1 { activeTimePicture(CommandLine.arguments[1]); pictures(CommandLine.arguments[1]); focusPictures(CommandLine.arguments[1]); settingsPictures(CommandLine.arguments[1]); askSettingsPicture(CommandLine.arguments[1]); panelPictures(CommandLine.arguments[1]); updatePicture(CommandLine.arguments[1]) }
 }
 print(failures == 0 ? "Swift: OK" : "Swift: \(failures) fallos")
 exit(failures == 0 ? 0 : 1)

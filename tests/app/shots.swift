@@ -28,6 +28,18 @@ import SwiftUI
     m.prefs = IslandPrefs(); m.prefs.enabled = true
     m.sessions = [shop, api, web, docs]
     shot("open", .expanded)
+    (m.talkOf, m.page) = (web, .talk)
+    m.talk = SessionTalk(Data([
+        ["type": "user", "message": ["content": "Make the landing load faster on phones. It takes 4 seconds"]],
+        ["type": "assistant", "message": ["content": [["type": "text", "text": "I measured it first: the pictures are most of the wait.\n\n- **Pictures**: 3.1 MB, all loaded at once\n- **Fonts**: two files that block the first paint\n\nI will start with the pictures."]]]],
+        ["type": "assistant", "message": ["content": [["type": "tool_use", "name": "Bash", "input": ["description": "Convert the pictures"]]]]],
+        ["type": "assistant", "message": ["content": [["type": "tool_use", "name": "Edit", "input": ["file_path": "index.html"]]]]],
+        ["type": "assistant", "message": ["content": [["type": "text", "text": "Done: the page now weighs 420 KB and only loads what is on screen."]]]],
+        ["type": "user", "message": ["content": "great, now the fonts"]],
+        ["type": "assistant", "message": ["content": [["type": "tool_use", "name": "Bash", "input": ["description": "Measure the page again"]]]]],
+    ].map { String(decoding: try! JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }.joined(separator: "\n").utf8), whole: true)
+    shot("talk", .expanded)
+    (m.talkOf, m.talk, m.page) = (nil, nil, .main)
     func come(_ d: Data, _ who: LiveSession) -> AskItem? { ask.receive(AskHello(id: UUID().uuidString, input: String(decoding: d, as: UTF8.self)), claude: who.pid, sessions: m.sessions, answer: { _ in }, hangUp: {}) }
     func card(_ name: String, _ i: AskItem?) {
         guard let i else { print("no card for", name); return }

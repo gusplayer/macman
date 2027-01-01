@@ -160,6 +160,7 @@ extension IslandController {
         case .up, .down: move(k == .up ? -1 : 1)
         case .go:
             if model.page == .ask { return AskCenter.shared.goOn() }
+            if model.page == .talk, let s = model.talkSession { return visit(s) }
             guard let s = keyRows.first(where: { $0.sessionId == model.selected }) else { return }
             if let a = AskCenter.shared.pending(s) { AskCenter.shared.open(a) } else { visit(s) }          // what its row says
         case .press(let n):

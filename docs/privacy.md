@@ -7,7 +7,7 @@ Macman has no server, no account and no telemetry. What it learns stays in
 
 - Running processes: their command lines and two Claude Code environment variables.
 - Claude Code and Codex transcripts, for token counts, dates and models.
-- The end of an open Claude Code session's transcript, to show in the island what it asks or did. That text is only shown there: it is
+- The end of an open Claude Code session's transcript, to show in the island what it asks or did, and the conversation if you press the session. That text is only shown there: it is
   not saved, logged, sent or put in Notification Center. You can turn it off in Settings → Island.
 - If you turn on answering from the island: the question or permission request that Claude Code passes to its hook. It is not saved or sent.
 - Which app has the microphone open and whether a camera is on, to stay quiet during calls. macOS tells it; Macman does not listen or look.

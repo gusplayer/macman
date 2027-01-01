@@ -3,7 +3,8 @@
 ## 1.3.0 (2027-01-01)
 
 - **It updates itself**: from this version on, the downloaded app looks for a new one once a day and checks its signature
-  before installing it. You can turn it off in Settings → General. A copy that you build yourself never looks for updates.
+  before installing it. It tells you on the island or with a notification, and in the menu bar. You can turn it off in
+  Settings → General. A copy that you build yourself never looks for updates.
 - **Fixed: a cleanup preview could delete for real.** `mac-care clean all-safe --dry-run` ignored the flag unless it came first. It now works
   in any position, and a mistyped category deletes nothing.
 - The island's cleanup button says "Clean up 1.1 GB": "Free 1.1 GB" read like the space you had left.
@@ -11,6 +12,8 @@
   small capsules beside it. A gauge only appears when something is wrong. The old view is in Settings → Island → When closed, show.
 - **Pages in the open island**: sessions, your Mac, your time and what is playing. Swipe with two fingers to turn the page, down to
   open it, up to close it or put a notice away.
+- **Read a conversation in the island**: press a session to see the last things said and what it is doing now. The arrow on its right
+  takes you to its terminal. It only reads.
 - **A little runner made of pixels** in the island while a session works. It stands still if you use Reduce Motion.
 - **Simpler notices**: an icon, a title and a line, and you can press anywhere on them.
 - **A panel for your other devices**, off by default: turn it on in Settings → Panel to see your AI sessions, limits, the state of the

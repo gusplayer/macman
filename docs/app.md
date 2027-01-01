@@ -40,7 +40,9 @@ at both sides of it; on other displays it is a small pill.
 - With a YouTube video in Safari or a Chromium browser, the same button moves the video there, and another
   sends it back to its tab. macOS asks once for permission to control the browser. It is YouTube's embedded
   player, signed out: there may be ads, and some videos do not allow it.
-- Clicking a session goes to its exact tab in Warp, Terminal and iTerm, and to the project's window in VS Code, Cursor,
+- Clicking a Claude Code session shows the end of its conversation: what you asked, what Claude answered, and its steps summed up in a line. It
+  only reads, and stays open until you click somewhere else. During a call, or with the text of notices turned off, it goes to the terminal instead.
+- The arrow on the right, or **Go**, leads to its exact tab in Warp, Terminal and iTerm, and to the project's window in VS Code, Cursor,
   Windsurf and VSCodium. macOS asks once before Macman can control Terminal or iTerm. Anywhere else it brings the app to the front.
 - Sessions in Claude Code's own panel inside VS Code or Cursor are listed too.
 - Notices show the question and its options, the command that needs permission, or what Claude says it did. A session stopped by an

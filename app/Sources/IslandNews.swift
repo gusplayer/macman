@@ -322,7 +322,7 @@ extension IslandModel {
 
     /// The help of its row: where it goes, then what did not fit.
     func help(_ s: LiveSession) -> String {
-        var out = [L("\(s.label), en \(s.project). Abrir su pestaña")]
+        var out = [canRead(s) ? L("\(s.label), en \(s.project). Leer la conversación") : L("\(s.label), en \(s.project). Abrir su pestaña")]
         if quotes, s.isWaiting, let ask = note(s)?.tail.ask(s.waitingFor) {
             let t = PeekText(s, ask)
             out += [t.body.joined(separator: "\n"), t.small].compactMap { $0 }
