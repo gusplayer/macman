@@ -20,6 +20,7 @@ no() { echo "✗ $1"; exit 1; }
 [ "$DOWNLOAD_BASE" = "https://github.com/$SLUG/releases/download" ] || no "release.conf no apunta a $SLUG"
 (cd dist && shasum -a 256 -c "Macman-$VERSION.dmg.sha256" >/dev/null) || no "el DMG cambió después de construirse"
 grep -qF "url=\"$URL\"" "$WEB/appcast.xml" || no "el appcast no apunta a $URL"
+grep -qF "URL=\"$URL\"; SHA=\"$(cut -d' ' -f1 "$DMG.sha256")\"" "$WEB/install.sh" || no "el instalador no apunta a este DMG"
 grep -q "<sparkle:version>$(git rev-list --count HEAD)</sparkle:version>" "$WEB/appcast.xml" || no "la versión no salió de este commit: repite tools/release.sh"
 git fetch -q origin
 git merge-base --is-ancestor origin/main HEAD || no "origin/main tiene algo que aquí falta"
@@ -32,6 +33,8 @@ git push -q origin HEAD:main && echo "✓ código"
 
 { awk -v v="$VERSION" '/^## /{on=($2==v); next} on' CHANGELOG.md
   echo; echo "## Install"; echo
+  echo "In Terminal: \`curl -fsSL ${FEED_URL%/*}/install.sh | bash\`. It checks the download, puts Macman in Applications and opens it."
+  echo; echo "Or by hand:"; echo
   echo "1. Download \`Macman-$VERSION.dmg\`, open it and drag **Macman** to Applications. If you have an older version, quit it first and replace it."
   if [ "$MODE" = unsigned ]; then
     echo "2. Open Macman. **macOS will block it**, because this version is not signed with an Apple Developer ID or notarized. Close the warning."

@@ -72,6 +72,10 @@ enum Prefs {
         }
     }
 
+    static let loginAsked = "loginItemDefaulted"
+    /// What the welcome proposes: on for somebody new; later, what there is.
+    static var firstLoginChoice: Bool { UserDefaults.standard.bool(forKey: loginAsked) ? openAtLogin : true }
+
     static func requestNotifications(_ done: @escaping (Bool) -> Void) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
             DispatchQueue.main.async { done(ok) }
@@ -79,53 +83,46 @@ enum Prefs {
     }
 }
 
+/// Two screens: what it is, and what it will do, already chosen. Whoever presses twice is ready.
 struct OnboardingView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("onboarded") private var onboarded = false
     @AppStorage("aiMode") private var aiMode = "auto"     // auto | on | off
     @State private var step = 0
-    @State private var notificationsOK: Bool?
+    @State private var notices = true
     @State private var autoClean = Prefs.careAutoClean
-    @State private var atLogin = Prefs.openAtLogin
+    @State private var atLogin = Prefs.firstLoginChoice
     @State private var dictation = DictationStore.shared.enabled
+    @State private var island = UserDefaults.standard.object(forKey: "islandEnabled") as? Bool ?? true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 6) {
-                ForEach(0..<4) { i in Capsule().fill(i <= step ? Color.accentColor : .secondary.opacity(0.25)).frame(height: 4) }
-            }
-            Group {
-                switch step {
-                case 0: welcome
-                case 1: profile
-                case 2: alerts
-                default: preferences
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
-            .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+            Group { if step == 0 { welcome } else { choices } }
+                .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
+                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
             HStack {
-                if step > 0 { Button("Atrás") { withAnimation(.snappy) { step -= 1 } } }
+                if step > 0 { Button("Atrás") { withAnimation(.snappy) { step = 0 } } }
                 Spacer()
-                Button(step == 3 ? "Empezar" : "Continuar") {
-                    if step == 3 {
-                        Prefs.careAutoClean = autoClean
-                        Prefs.applyAIMode(aiMode)
-                        Prefs.openAtLogin = atLogin
-                        onboarded = true
-                        if DictationStore.shared.enabled != dictation { DictationStore.shared.enabled = dictation } else { DictationStore.shared.start() }
-                        WatchmanInstaller.ensure(root: Paths.root)
-                        dismiss()
-                    } else {
-                        withAnimation(.snappy) { step += 1 }
-                    }
-                }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button(step == 0 ? "Continuar" : "Empezar") { if step == 0 { withAnimation(.snappy) { step = 1 } } else { finish() } }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }
         .padding(28)
         .buttonBorderShape(.capsule)
         .frame(width: 560)
+    }
+
+    private func finish() {
+        Prefs.careAutoClean = autoClean
+        Prefs.applyAIMode(aiMode)
+        Prefs.openAtLogin = atLogin
+        UserDefaults.standard.set(island, forKey: "islandEnabled")
+        UserDefaults.standard.set(true, forKey: Prefs.loginAsked)      // chosen here: the installer does not turn it on again
+        onboarded = true
+        if DictationStore.shared.enabled != dictation { DictationStore.shared.enabled = dictation } else { DictationStore.shared.start() }
+        WatchmanInstaller.ensure(root: Paths.root)
+        if notices { Prefs.requestNotifications { _ in } }             // macOS asks now, and only the first time
+        dismiss()
     }
 
     private var welcome: some View {
@@ -139,55 +136,26 @@ struct OnboardingView: View {
         }
     }
 
-    private var profile: some View {
+    private var choices: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("¿Usas asistentes de programación?").font(.title2.weight(.semibold))
-            Text("Por ejemplo Claude Code o Codex. Si los usas, Macman te muestra cuánta memoria y cuánto de tu plan gasta cada sesión.")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Picker("", selection: $aiMode) {
-                Text("Sí, muéstrame mis sesiones y cuentas").tag("on")
-                Text("No, ocúltalo").tag("off")
-                Text("Detéctalo solo").tag("auto")
-            }
-            .pickerStyle(.radioGroup)
-            Text(aiMode == "off"
-                 ? "No se consultará nada de tus cuentas de IA."
-                 : "Para mostrarte cuánto te queda del plan, cada 30 minutos Macman hace una consulta mínima (modelo Haiku) con cada cuenta de Claude. Si eliges «No», no lo hace.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .onChange(of: aiMode) { _, v in Prefs.applyAIMode(v) }
-    }
-
-    private var alerts: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Avisos a tiempo").font(.title2.weight(.semibold))
-            Text("Por ejemplo: «Queda poco disco: libera espacio antes de que el Mac se congele» o «6 sesiones dormidas ocupan 3 GB», con un botón para resolverlo. Avisa poco y solo cuando importa.")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Permitir avisos") { Prefs.requestNotifications { notificationsOK = $0 } }
-                if let ok = notificationsOK {
-                    Label(ok ? "Listo" : "Puedes activarlos luego en Ajustes del Sistema → Notificaciones",
-                          systemImage: ok ? "checkmark.circle.fill" : "info.circle")
-                        .foregroundStyle(ok ? .green : .secondary).font(.callout)
-                }
-            }
+            Text("Ya está configurado").font(.title2.weight(.semibold))
+            Text("Cambia lo que quieras, ahora o después en Ajustes.").foregroundStyle(.secondary)
+            choice("Avisarme cuando importa", "Poco disco o memoria, con un botón para resolverlo. macOS te pedirá permiso.", $notices)
+            choice("Mostrar la isla arriba de la pantalla", "Tus sesiones, lo que suena y el estado del Mac, junto a la cámara.", $island)
+            choice("Abrir Macman al iniciar sesión", "Vive en la barra de menú.", $atLogin)
+            choice("Mostrar mis sesiones de Claude Code y Codex",
+                   "Para saber cuánto te queda del plan, cada 30 minutos hace una consulta mínima (modelo Haiku) con cada cuenta de Claude.",
+                   Binding(get: { aiMode != "off" }, set: { aiMode = $0 ? "auto" : "off" }))
+            choice("Dictar con la voz manteniendo fn 🌐", "Al terminar te pide los permisos.", $dictation)
+            choice("Limpiar solo una vez por semana",
+                   "Borra cachés y aparta instaladores en la cuarentena. Apagado, solo te deja un informe.", $autoClean)
         }
     }
 
-    private var preferences: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Casi listo").font(.title2.weight(.semibold))
-            Toggle("Abrir Macman al iniciar sesión (vive en la barra de menú)", isOn: $atLogin)
-            Toggle("Dictar con la voz manteniendo fn 🌐 (al terminar te pide los permisos)", isOn: $dictation)
-            Toggle("Revisión semanal con limpieza automática (Smart Care)", isOn: $autoClean)
-            Text(autoClean
-                 ? "Una vez por semana borra cachés y aparta instaladores en la cuarentena (7 días para restaurarlos), y te deja un informe."
-                 : "Una vez por semana te deja un informe de lo que se puede liberar, sin borrar nada. Puedes activar la limpieza cuando quieras en Ajustes.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if aiMode != "off" {
-                Text("Tus cuentas de Claude y ChatGPT se gestionan en «Cuentas y límites»: allí puedes iniciar sesión (se abre el navegador; Macman no ve tu contraseña).")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+    private func choice(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) {
+            Text(title)
+            Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 

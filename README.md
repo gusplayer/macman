@@ -53,10 +53,18 @@ Off until you turn it on, one account at a time. You see the whole command, and 
 
 ## Install
 
-**Download:** get the newest `Macman-….dmg` from [Releases](https://github.com/gusplayer/macman/releases), open it and drag
+**One line in Terminal:** it downloads the newest version, checks its SHA-256, puts Macman in Applications and opens it.
+
+```bash
+curl -fsSL https://gusplayer.github.io/macman/install.sh | bash
+```
+
+[Read the script](site/install.sh) first if you like. It does not use `sudo`, and running it again replaces an older copy.
+
+**Download:** or get the newest `Macman-….dmg` from [Releases](https://github.com/gusplayer/macman/releases), open it and drag
 Macman to Applications.
 
-This version is not signed with an Apple Developer ID, so macOS blocks it the first time:
+This version is not signed with an Apple Developer ID, so macOS blocks a copy downloaded with the browser the first time:
 
 1. Open Macman and close the warning.
 2. Go to System Settings → Privacy & Security, scroll down and click **Open Anyway**.

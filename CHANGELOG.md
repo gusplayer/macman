@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1 (2027-01-01)
+
+- **Install with one line in Terminal**: it downloads Macman, checks it, puts it in Applications and opens it, without the *Open Anyway* step.
+- **A shorter welcome**: two screens instead of four, with everything already chosen. The weekly cleanup stays off until you turn it on.
+- Fixed: if you turned off "Open at login" in the welcome, the app turned it on anyway.
+- Fixed: with the pointer against the top edge of the screen, the island did not open, and a notice could leave while you were on it.
+
 ## 1.3.0 (2027-01-01)
 
 - **It updates itself**: from this version on, the downloaded app looks for a new one once a day and checks its signature

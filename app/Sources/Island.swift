@@ -501,6 +501,9 @@ struct IslandGeometry: Equatable {
         }
     }
 
+    /// A pointer pushed against the top of the screen is at exactly `maxY`, which `CGRect.contains` leaves out.
+    static func holds(_ frame: CGRect, _ pointer: CGPoint) -> Bool { NSMouseInRect(pointer, frame, false) }
+
     func rect(_ size: CGSize) -> CGRect {
         let w = min(size.width, screen.width - 24)
         return CGRect(x: (screen.midX - w / 2).rounded(), y: screen.maxY - size.height, width: w, height: size.height)
@@ -580,7 +583,7 @@ final class IslandSurface: NSObject {
     var underPointer: Bool { NSMouseInRect(NSEvent.mouseLocation, geo.screen, false) }
     /// Really on screen: over an app in full screen, or with the display asleep, the panel is there and nobody sees it.
     var seen: Bool { panel?.isVisible == true && panel?.occlusionState.contains(.visible) == true }
-    var pointerInside: Bool { panel?.isVisible == true && panel?.frame.contains(NSEvent.mouseLocation) == true }
+    var pointerInside: Bool { panel.map { $0.isVisible && IslandGeometry.holds($0.frame, NSEvent.mouseLocation) } ?? false }
 
     private func measure(_ mode: IslandMode) -> CGSize {
         let s = IslandMetrics.size(mode, controller.model, notch: geo.notch, bar: geo.barHeight)

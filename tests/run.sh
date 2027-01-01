@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 echo "shell syntax…"
-for f in "$ROOT"/bin/*.sh "$ROOT"/bin/mac-care "$ROOT"/install.sh "$ROOT"/app/build.sh "$ROOT"/app/Media/build.sh "$ROOT"/tests/app/{run,smoke,ask}.sh; do bash -n "$f"; done
+for f in "$ROOT"/bin/*.sh "$ROOT"/bin/mac-care "$ROOT"/install.sh "$ROOT"/site/install.sh "$ROOT"/app/build.sh "$ROOT"/app/Media/build.sh "$ROOT"/tests/app/{run,smoke,ask}.sh; do bash -n "$f"; done
 echo "python…"
 export MC_LANG=es   # the tests compare the texts in the code; test_i18n.py tries the English ones
 # Independent parts at the same time, each in its own HOME. The watchman's tests wait for its real
@@ -15,6 +15,7 @@ part() { # name, unittest target
   ( cd "$ROOT/tests" && HOME="$TMP/$1" /usr/bin/python3 -I -c 'import sys, unittest; sys.path[:0] = [sys.argv.pop(1), sys.argv.pop(1)]; unittest.main(module=None)' \
       "$ROOT/tests" "$ROOT/bin" "$2" ) > "$TMP/$1.log" 2>&1 || echo "$1" >> "$TMP/failed"
 }
+( "$ROOT/tests/web_install.sh" > "$TMP/web_install.log" 2>&1 || echo web_install >> "$TMP/failed" ) &
 cd "$ROOT/tests"
 for f in test_*.py; do
   m="${f%.py}"

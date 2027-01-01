@@ -151,7 +151,6 @@
 "Abrir Ajustes del Sistema" = "Open System Settings";
 "Abrir Ajustes…" = "Open Settings…";
 "Abrir Macman" = "Open Macman";
-"Abrir Macman al iniciar sesión (vive en la barra de menú)" = "Open Macman at login (it lives in the menu bar)";
 "Abrir Teclado…" = "Open Keyboard…";
 "Abrir al iniciar sesión" = "Open at login";
 "Abrir carpeta" = "Open folder";
@@ -217,7 +216,6 @@
 "Avisar cuando una sesión espera: " = "Tell me when a session is waiting: ";
 "Avisar cuando una sesión termina: " = "Tell me when a session finishes: ";
 "Avisos" = "Alerts";
-"Avisos a tiempo" = "Timely alerts";
 "Avisos del Mac en la isla: " = "Mac alerts on the island: ";
 "Ayudan a reconocer nombres propios y términos técnicos. Tus proyectos ya están incluidos." = "They help recognize proper names and technical terms. Your projects are already included.";
 "Ayúdame" = "Help me";
@@ -261,7 +259,6 @@
 "Caras: " = "Faces: ";
 "Carga" = "Charge";
 "Cargador conectado" = "Charger connected";
-"Casi listo" = "Almost ready";
 "Casi no queda disco" = "Almost no disk left";
 "Cerrando…" = "Closing…";
 "Cerrar" = "Close";
@@ -352,12 +349,10 @@
 "Detener" = "Stop";
 "Detener %lld procesos" = "Stop %lld processes";
 "Detener…" = "Stop…";
-"Detéctalo solo" = "Detect it for me";
 "Di también en qué proyecto: «abre Claude en» y su nombre." = "Say which project too: “open Claude in” and its name.";
 "Dictado" = "Dictation";
 "Dictar" = "Dictate";
 "Dictar con la voz en cualquier app" = "Dictate with your voice in any app";
-"Dictar con la voz manteniendo fn 🌐 (al terminar te pide los permisos)" = "Dictate with your voice by holding fn 🌐 (it asks for the permissions at the end)";
 "Dictar en la app que está delante" = "Dictate into the app in front";
 "Dime qué hago…" = "Tell me what to do…";
 "Disco" = "Disk";
@@ -640,7 +635,6 @@
 "No pude terminar el escaneo. " = "I could not finish the scan. ";
 "No pude transcribir: %@" = "I could not transcribe: %@";
 "No queda nada que se regenere solo" = "Nothing left that regenerates by itself";
-"No se consultará nada de tus cuentas de IA." = "Nothing about your AI accounts will be checked.";
 "No se entendió nada." = "I did not catch anything.";
 "No se pudieron cerrar: %@" = "Could not close: %@";
 "No se pudo completar" = "Could not be completed";
@@ -653,7 +647,6 @@
 "No sé en qué está ahora." = "I don't know what it is doing now.";
 "No te oí. Mantén la tecla mientras hablas." = "I didn't hear you. Hold the key while you speak.";
 "No, gracias" = "No, thanks";
-"No, ocúltalo" = "No, hide it";
 "Node.js (servidores y herramientas)" = "Node.js (servers and tools)";
 "Nombre corto (ej. trabajo)" = "Short name (e.g. work)";
 "Normal" = "Normal";
@@ -672,7 +665,6 @@
 "Pantalla: " = "Screen: ";
 "Para detener solo lo que está haciendo sin cerrar la sesión, presiona Esc en su terminal." = "To stop only what it is doing without closing the session, press Esc in its terminal.";
 "Para devs" = "For devs";
-"Para mostrarte cuánto te queda del plan, cada 30 minutos Macman hace una consulta mínima (modelo Haiku) con cada cuenta de Claude. Si eliges «No», no lo hace." = "To show how much of your plan is left, Macman makes a tiny request (Haiku model) with each Claude account every 30 minutes. If you choose “No”, it does not.";
 "Pausado para evitar un bloqueo: " = "Paused to avoid a freeze: ";
 "Pausar" = "Pause";
 "Pausar: congela la sesión sin perder nada" = "Pause: freezes the session without losing anything";
@@ -685,7 +677,6 @@
 "Perfil **%@** activado." = "**%@** profile on.";
 "Perfil de la isla" = "Island profile";
 "Perfil: " = "Profile: ";
-"Permitir avisos" = "Allow notifications";
 "Permitir avisos…" = "Allow notifications…";
 "Permitir…" = "Allow…";
 "Personal" = "Personal";
@@ -697,8 +688,6 @@
 "Pon el perfil de reunión" = "Set the meeting profile";
 "Pon la batería en la isla, a la izquierda" = "Put the battery on the island, on the left";
 "Poner el Mac en reposo ahora" = "Put the Mac to sleep now";
-"Por ejemplo Claude Code o Codex. Si los usas, Macman te muestra cuánta memoria y cuánto de tu plan gasta cada sesión." = "For example Claude Code or Codex. If you use them, Macman shows you how much memory and how much of your plan each session uses.";
-"Por ejemplo: «Queda poco disco: libera espacio antes de que el Mac se congele» o «6 sesiones dormidas ocupan 3 GB», con un botón para resolverlo. Avisa poco y solo cuando importa." = "For example: “Low disk space: free some up before the Mac freezes” or “6 sleeping sessions take up 3 GB”, with a button to solve it. It alerts rarely and only when it matters.";
 "Postgres local: %lld bases, %@. %lld parecen de prueba o de worktrees (%@). \"Escrita\" es la última vez que cambió en disco; el mantenimiento automático de Postgres también cuenta." = "Local Postgres: %lld databases, %@. %lld look like test or worktree ones (%@). \"Written\" is the last time it changed on disk; Postgres's automatic maintenance counts too.";
 "Potente" = "Powerful";
 "Pregunta hecha con la voz (puede tener palabras mal oídas). La respuesta se lee en una franja pequeña: máximo dos frases cortas, sin listas y sin contar lo que vas a hacer. Si propones un cambio de la isla, el botón Aplicar sale justo debajo." = "Question asked by voice (some words may be misheard). The answer is read in a small strip: two short sentences at most, no lists and without announcing what you are going to do. If you propose a change to the island, the Apply button appears right below.";
@@ -720,7 +709,6 @@
 "Proyectos y datos" = "Projects and data";
 "Puede estar en otra app o en segundo plano" = "It may be in another app or in the background";
 "Puede estar preguntándote si guardas algo" = "It may be asking you whether to save something";
-"Puedes activarlos luego en Ajustes del Sistema → Notificaciones" = "You can turn them on later in System Settings → Notifications";
 "Puedes decir: " = "You can say: ";
 "Puedes liberar hasta %@ ahora" = "You can free up to %@ now";
 "Puertos" = "Ports";
@@ -768,7 +756,6 @@
 "Revisar ahora" = "Check now";
 "Revisar qué se puede borrar" = "Review what can be deleted";
 "Revisión de seguridad completa" = "Full security check";
-"Revisión semanal con limpieza automática (Smart Care)" = "Weekly check with automatic cleanup (Smart Care)";
 "Revisión semanal, sola" = "Weekly check, by itself";
 "Rápido" = "Fast";
 "Rápido (gasta menos)" = "Fast (uses less)";
@@ -840,7 +827,6 @@
 "Solo sé escribir en sesiones de Claude Code." = "I can only type in Claude Code sessions.";
 "Suena: " = "Playing: ";
 "Suficiente para lo que tienes abierto ahora." = "Enough for what you have open now.";
-"Sí, muéstrame mis sesiones y cuentas" = "Yes, show me my sessions and accounts";
 "Tamaño " = "Size: ";
 "También en pantalla completa" = "In full screen too";
 "También puedes pedírselo al asistente: «pon la batería a la izquierda», «usa gatos en vez de caras»." = "You can also ask the assistant: “put the battery on the left”, “use cats instead of faces”.";
@@ -871,15 +857,12 @@
 "Trabajando" = "Working";
 "Trabajando ahora" = "Working now";
 "Tu Mac está exigido" = "Your Mac is under load";
-"Tus cuentas de Claude y ChatGPT se gestionan en «Cuentas y límites»: allí puedes iniciar sesión (se abre el navegador; Macman no ve tu contraseña)." = "Your Claude and ChatGPT accounts are managed in “Accounts and limits”: you can sign in there (the browser opens; Macman does not see your password).";
 "Tus cuentas de IA" = "Your AI accounts";
 "Tus datos" = "Your data";
 "USD" = "USD";
 "Un asistente siempre a mano (⌘K) que responde con datos reales de tu Mac." = "An assistant always at hand (⌘K) that answers with real data from your Mac.";
 "Un solo permiso para revisarlo todo" = "One permission to check everything";
 "Una sesión de IA está trabajando: se interrumpirá." = "An AI session is working: it will be interrupted.";
-"Una vez por semana borra cachés y aparta instaladores en la cuarentena (7 días para restaurarlos), y te deja un informe." = "Once a week it deletes caches and moves installers to the quarantine (7 days to restore them), and leaves you a report.";
-"Una vez por semana te deja un informe de lo que se puede liberar, sin borrar nada. Puedes activar la limpieza cuando quieras en Ajustes." = "Once a week it leaves you a report of what can be freed, without deleting anything. You can turn on the cleanup whenever you want in Settings.";
 "Urgente" = "Urgent";
 "Usa %@ de disco como memoria extra: va más lento." = "It uses %@ of disk as extra memory: it runs slower.";
 "Usa animales en vez de caras en la isla" = "Use animals instead of faces on the island";
@@ -1099,7 +1082,6 @@
 "¿Reinicio el Mac?" = "Restart the Mac?";
 "¿Se lo envío a **%@**%@?%@\n%@" = "Send it to **%@**%@?%@\n%@";
 "¿Seguro?" = "Sure?";
-"¿Usas asistentes de programación?" = "Do you use coding assistants?";
 "Órdenes a Macman" = "Orders to Macman";
 "Últimas 5 h: %@ equivalentes API" = "Last 5 h: %@ API equivalent";
 "Último aviso" = "Last alert";
@@ -1411,3 +1393,17 @@
 "Actualizar…" = "Update…";
 "Macman %@ está lista" = "Macman %@ is ready";
 "Mira qué trae y actualiza con un clic" = "See what is new and update with a click";
+"Ya está configurado" = "It is already set up";
+"Cambia lo que quieras, ahora o después en Ajustes." = "Change what you like, now or later in Settings.";
+"Avisarme cuando importa" = "Alert me when it matters";
+"Poco disco o memoria, con un botón para resolverlo. macOS te pedirá permiso." = "Low disk space or memory, with a button to solve it. macOS will ask for permission.";
+"Mostrar la isla arriba de la pantalla" = "Show the island at the top of the screen";
+"Tus sesiones, lo que suena y el estado del Mac, junto a la cámara." = "Your sessions, what is playing and the state of the Mac, next to the camera.";
+"Abrir Macman al iniciar sesión" = "Open Macman at login";
+"Vive en la barra de menú." = "It lives in the menu bar.";
+"Mostrar mis sesiones de Claude Code y Codex" = "Show my Claude Code and Codex sessions";
+"Para saber cuánto te queda del plan, cada 30 minutos hace una consulta mínima (modelo Haiku) con cada cuenta de Claude." = "To know how much of your plan is left, it makes a tiny request (Haiku model) with each Claude account every 30 minutes.";
+"Dictar con la voz manteniendo fn 🌐" = "Dictate with your voice by holding fn 🌐";
+"Al terminar te pide los permisos." = "It asks for the permissions at the end.";
+"Limpiar solo una vez por semana" = "Clean up by itself once a week";
+"Borra cachés y aparta instaladores en la cuarentena. Apagado, solo te deja un informe." = "It deletes caches and moves installers to the quarantine. When off, it only leaves you a report.";

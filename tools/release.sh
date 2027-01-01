@@ -83,7 +83,12 @@ rm -rf "$WEB"; mkdir -p "$WEB"
 "$ROOT/vendor/sparkle/bin/generate_appcast" "${KEYARGS[@]}" --embed-release-notes --maximum-deltas 0 \
   --download-url-prefix "$DOWNLOAD_BASE/v$VERSION/" --link "${FEED_URL%/*}/" -o "$WEB/appcast.xml" "$STAGE/feed"
 cp -R "$ROOT/site/" "$WEB/"
-sed -i '' -e "s/__VERSION__/$VERSION/g" -e "s#__DOWNLOAD__#$DOWNLOAD_BASE/v$VERSION/Macman-$VERSION.dmg#g" "$WEB/index.html"
+sed -i '' -e "s/__VERSION__/$VERSION/g" -e "s#__DOWNLOAD__#$DOWNLOAD_BASE/v$VERSION/Macman-$VERSION.dmg#g" \
+  -e "s/__SHA256__/$(cut -d' ' -f1 "$DMG.sha256")/g" "$WEB/index.html" "$WEB/install.sh"
+if grep -qE '__[A-Z0-9]+__' "$WEB/index.html" "$WEB/install.sh"; then echo "✗ la web quedó con valores sin rellenar"; exit 1; fi
+bash -n "$WEB/install.sh"
+# the installer only accepts the app with this identifier: another one would refuse every download
+grep -qxF "ID=\"$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")\"" "$WEB/install.sh" || { echo "✗ el instalador espera otro identificador"; exit 1; }
 if [ $MODE = signed ]; then sed -i '' '/<!-- unsigned -->/,/<!-- \/unsigned -->/d' "$WEB/index.html"; fi
 touch "$WEB/.nojekyll"
 echo $MODE > "$DIST/mode"

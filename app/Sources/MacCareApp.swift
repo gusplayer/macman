@@ -126,8 +126,8 @@ enum WatchmanInstaller {
         }
         guard UserDefaults.standard.bool(forKey: "onboarded") else { return }   // the onboarding calls us at the end
         // the menu bar icon is what publishes alerts: start at login unless the user turned it off
-        if !UserDefaults.standard.bool(forKey: "loginItemDefaulted") {
-            UserDefaults.standard.set(true, forKey: "loginItemDefaulted")
+        if !UserDefaults.standard.bool(forKey: Prefs.loginAsked) {
+            UserDefaults.standard.set(true, forKey: Prefs.loginAsked)
             if SMAppService.mainApp.status != .enabled { Prefs.openAtLogin = true }
         }
         // a renamed or moved app loses its login item; one the user turned off stays off

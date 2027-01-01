@@ -412,6 +412,8 @@ func pomodoroTests() {
     check(IslandMetrics.steady(small, now: big, g, pointer: CGPoint(x: 500, y: 520)) == big, "no encoge si el puntero quedaría fuera")
     check(IslandMetrics.steady(small, now: big, g, pointer: CGPoint(x: 500, y: 700)) == small, "encoge si el puntero sigue dentro")
     check(IslandMetrics.steady(big, now: small, g, pointer: CGPoint(x: 500, y: 700)) == big, "crece siempre")
+    check(IslandGeometry.holds(g.rect(small), CGPoint(x: 500, y: 800)), "pegado al borde de arriba, el puntero está en la isla")
+    check(!IslandGeometry.holds(g.rect(small), CGPoint(x: 500, y: 590)) && !IslandGeometry.holds(g.rect(small), CGPoint(x: 100, y: 800)), "debajo o al lado, no")
 }
 
 /// The closed island of one thing at a time.
