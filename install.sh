@@ -4,7 +4,7 @@
 # built, copies the app to Applications and opens it. tools/release.sh fills in the three values.
 # MACMAN_DIR=<folder>: install there.   MACMAN_OPEN=0: do not open it.
 set -euo pipefail
-VERSION="1.3.1"; URL="https://github.com/gusplayer/macman/releases/download/v1.3.1/Macman-1.3.1.dmg"; SHA="345988be3d27310f6b4376716188e8742ef84504e5a44792e61add5a462385fe"
+VERSION="1.3.2"; URL="https://github.com/gusplayer/macman/releases/download/v1.3.2/Macman-1.3.2.dmg"; SHA="5cdad11f683e17a5a1d909f0c431a8fa89287c36a6fa8bc86a1992af3349636c"
 ID="io.github.gusplayer.mac-care"
 
 case "$(defaults read -g AppleLanguages 2>/dev/null | sed -n 2p)" in *es*) ES=1;; *) ES=0;; esac

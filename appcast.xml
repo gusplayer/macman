@@ -4,21 +4,19 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Macman</title>
         <item>
-            <title>1.3.1</title>
-            <pubDate>Fri, 01 Jan 2027 15:06:12 -0500</pubDate>
+            <title>1.3.2</title>
+            <pubDate>Sat, 02 Jan 2027 08:05:08 -0500</pubDate>
             <link>https://gusplayer.github.io/macman/</link>
-            <sparkle:version>11</sparkle:version>
-            <sparkle:shortVersionString>1.3.1</sparkle:shortVersionString>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[- **Install with one line in Terminal**: it downloads Macman, checks it, puts it in Applications and opens it, without the *Open Anyway* step.
-- **A shorter welcome**: two screens instead of four, with everything already chosen. The weekly cleanup stays off until you turn it on.
-- Fixed: if you turned off "Open at login" in the welcome, the app turned it on anyway.
-- Fixed: with the pointer against the top edge of the screen, the island did not open, and a notice could leave while you were on it.
+            <description sparkle:format="markdown"><![CDATA[- **Notices in one line**: they come as a thin line, stay for less time and always show their ✕. Rest the pointer on one to unfold the whole
+  text, or the card to answer it. Two fingers up or to a side put it away.
 ]]></description>
-            <enclosure url="https://github.com/gusplayer/macman/releases/download/v1.3.1/Macman-1.3.1.dmg" length="24732161" type="application/octet-stream" sparkle:edSignature="U/xd4LakZ4++U5MKxG7R8lfslYDzcZgzuc5nR/Kr0TarW4fya0y19n1FWaBYVLpn6pb4k9xqQQq5RlA9tPcUDA=="></enclosure>
+            <enclosure url="https://github.com/gusplayer/macman/releases/download/v1.3.2/Macman-1.3.2.dmg" length="24746397" type="application/octet-stream" sparkle:edSignature="OmaMiGKm2bept7Fo8NLn7uIfeYlFcYwwVvU8rAGjxgLIhyNMulj3NjegXLNOFd1KHPZu4jYHM7dwZv0FE/TjDA=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: TgFi2snUaNJN5lxunZqHP3zDRRBkm7C6fJeYh+m+jQqhCW6S1ZaipQj1cYno8uH8Et5oGbXuXRIFSCB9eaD1CQ==
-length: 1679
+edSignature: GKcu5uFcN7K/ZpFipCIbahISqNcs1mMi83epCXRbt9G1204ZhwLiVC/3ZDu8OBb6VbQLOzABEXdpHTvoEoseBg==
+length: 1395
 -->
