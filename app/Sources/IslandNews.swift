@@ -16,8 +16,8 @@ struct PeekText: Equatable {
     static let width: CGFloat = 540, maxLines = 4, top: CGFloat = 36, bottom: CGFloat = 14, indent: CGFloat = 46, end: CGFloat = 8
     var lines: Int { body.count == 1 ? Self.maxLines : 1 }
     var spoken: String { ([title] + body + [small].compactMap { $0 }).joined(separator: ". ") }
-    /// Time to notice it and to read it.
-    var seconds: Double { min(20, max(8, 3 + Double(body.reduce(0) { $0 + $1.count } + (small?.count ?? 0)) / 15)) }
+    /// Time to notice its line: who wants to read it unfolds it, and then it stays.
+    var seconds: Double { 8 }
 
     @MainActor func height(width: CGFloat) -> CGFloat {
         let w = width - 2 * IslandMetrics.ear - 36 - Self.indent - Self.end       // PeekCard's edges: 6 + 10 and 14 + 6

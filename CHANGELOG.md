@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2 (2027-01-02)
+
+- **Notices in one line**: they come as a thin line, stay for less time and always show their ✕. Rest the pointer on one to unfold the whole
+  text, or the card to answer it. Two fingers up or to a side put it away.
+
 ## 1.3.1 (2027-01-01)
 
 - **Install with one line in Terminal**: it downloads Macman, checks it, puts it in Applications and opens it, without the *Open Anyway* step.

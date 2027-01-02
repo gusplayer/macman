@@ -124,7 +124,7 @@ final class AskCenter {
             guard let self else { return }
             if item.over == nil { self.page = item; if self.island.openByVoice(.ask) { return } }
             self.island.visit(s)
-        }, seconds: item.fromAgent ? AskLink.agentWait : min(30, 10 + Double(item.bodyHeight) / 20))
+        }, seconds: item.fromAgent ? AskLink.agentWait : 10)
     }
 
     static func title(_ item: AskItem) -> String {

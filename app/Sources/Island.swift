@@ -255,6 +255,7 @@ final class IslandModel {
     var tab = IslandPage.main           // the one that is open, or the one a page goes back to
     var forward = true                  // the way the pages turned last
     var peek: IslandPeek?
+    var unfolded = false           // the notice shows all of it; else, one line (IslandNotice.swift)
     var prefs = IslandPrefs()
     var sessions: [LiveSession] = []
     var notes: [String: SessionNote] = [:]      // the end of their transcripts
@@ -400,6 +401,7 @@ enum IslandMetrics {
         case .hidden: return .zero
         case .compact: return CGSize(width: resting, height: bar)
         case .peek:
+            if !m.unfolded, let p = m.peek { return CGSize(width: max(PeekLine.width(p), resting), height: top + PeekLine.height) }
             if let a = m.peek?.ask, m.peek?.veiled == false { return CGSize(width: max(width, resting), height: top + AskCard.height(a)) }
             let w = max(m.peek?.text == nil ? 400 : PeekText.width, resting)
             return CGSize(width: w, height: top + (m.peek?.text?.height(width: w) ?? 58))
@@ -443,7 +445,7 @@ enum IslandMetrics {
 
     /// The strip at the height of the menu bar. A notice brings nothing up there: without a notch, no room is left for it.
     @MainActor static func bar(_ mode: IslandMode, _ m: IslandModel, notch: CGSize, bar: CGFloat) -> CGFloat {
-        mode == .peek && notch.width == 0 && m.prefs.simple ? 6 : bar
+        mode == .peek && notch.width == 0 && m.prefs.simple ? (m.unfolded ? 6 : 0) : bar
     }
 
     static let mediaCell: CGFloat = 20, pomodoroCell: CGFloat = 54, micCell: CGFloat = 16
@@ -704,6 +706,7 @@ final class IslandSurface: NSObject {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self, !self.pointerInside else { return }
             self.controller.hover(self, false)
+            self.controller.fold(self)
         }
     }
 }
@@ -956,7 +959,8 @@ final class IslandController: NSObject {
     func swipe(_ way: Swipe, on s: IslandSurface) {
         switch (s.mode, way) {
         case (.compact, .down): pin(s); update(); IslandTouch.tick()
-        case (.peek, .up): dismissPeek()
+        case (.peek, .down): unfold()
+        case (.peek, _): dismissPeek()        // up, or to a side as in macOS
         case (.reply, .up): dismissReply()
         case (.expanded, .up): if model.page != .talk { close() }        // there it scrolls
         case (.expanded, .left): turn(1)
@@ -1077,7 +1081,7 @@ final class IslandController: NSObject {
 
     /// After an event, the next one that still matters.
     private func next() {
-        model.peek = nil
+        (model.peek, model.unfolded) = (nil, false)
         hovering = nil                                // or its place would become the open island
         queue.removeAll { p in
             if Date().timeIntervalSince(p.at) > 600 || !p.stillTrue() || hold(p) { return true }
@@ -1092,13 +1096,13 @@ final class IslandController: NSObject {
         present(queue.remove(at: i))
     }
 
-    private func present(_ p: IslandPeek) {
+    private func present(_ p: IslandPeek, unfolded: Bool = false) {
         var p = p
         p = unquoted(p)                               // it may have been written before the call, or with another profile
         // once, on the display in use, instead of on all of them
         let resting = self.resting, seen = resting.filter(\.seen), places = seen.isEmpty ? resting : seen
         peeking = places.first(where: \.underPointer) ?? places.first
-        model.peek = p
+        (model.peek, model.unfolded) = (p, unfolded)
         peekEnd?.cancel()
         peekEnd = Task { [weak self] in
             // under an answer or the dictation nobody sees it: its time starts afterwards
@@ -1140,7 +1144,7 @@ final class IslandController: NSObject {
 
     /// The same notice, now with what it quotes, wherever it is; if it is gone, it stays gone.
     func complete(_ id: UUID, with p: IslandPeek) {
-        if model.peek?.id == id { present(p) } else if let i = queue.firstIndex(where: { $0.id == id }) { queue[i] = p }
+        if model.peek?.id == id { present(p, unfolded: model.unfolded) } else if let i = queue.firstIndex(where: { $0.id == id }) { queue[i] = p }
     }
 
     /// What happened while nobody was here, instead of the notice of each session.

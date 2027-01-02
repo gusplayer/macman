@@ -435,6 +435,8 @@ func pomodoroTests() {
     check(PixelRunner.frames.count == 4 && Set(PixelRunner.drawing).count == 4, "los cuatro pasos del que corre están bien dibujados")
     m.sessions = []; if quiet { check(IslandMetrics.closedWidth(m, notch: 185) == 185 && IslandMetrics.closedWidth(m, notch: 0) == 44, "sin nada, solo el notch; sin notch, una cara") }
     m.peek = IslandPeek(icon: "x", color: .red, title: "a", detail: "b", button: "Ver") {}
+    check(IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height == 30 && IslandMetrics.size(.peek, m, notch: CGSize(width: 185, height: 32), bar: 32).height == 62, "un aviso es una línea")
+    m.unfolded = true; defer { m.unfolded = false }
     check(IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height == 64 && IslandMetrics.size(.peek, m, notch: CGSize(width: 185, height: 32), bar: 32).height == 90, "un aviso no deja una franja vacía donde no hay notch")
     m.peek = nil
 }
@@ -869,6 +871,7 @@ func tabTests() {
     m.prefs.enabled = true
     func shot(_ name: String, notch: CGSize, _ mode: IslandMode) {
         m.tab = m.page.home ?? .main
+        m.unfolded = mode == .peek && !name.hasSuffix("-linea"); defer { m.unfolded = false; if mode == .peek, !name.hasSuffix("-linea") { shot(name + "-linea", notch: notch, mode) } }
         let one = IslandSurface(notch: notch, bar: notch.height > 0 ? notch.height : 26, mode: mode, c)
         let v = islandPicture(one, store)
         let r = ImageRenderer(content: v); r.scale = 2
@@ -1302,6 +1305,7 @@ struct LookApp: App {
     check(modes().filter { $0 == .compact }.count == 1 && c.surfaces.first?.mode == .compact, "solo la principal si se elige así")
     UserDefaults.standard.removeObject(forKey: "islandScreen"); spin(0.8)
     check(modes().allSatisfy { $0 == .compact }, "y todas otra vez")
+    noticeTests(spin)
     newsFlowTest(spin)
     replyTests()
     keyboardTest()
@@ -1811,6 +1815,7 @@ func heldTests() {
         if let i = r.cgImage { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + name + ".png")) }
     }
     func shot(_ name: String, notch: CGSize = CGSize(width: 185, height: 32), _ mode: IslandMode) {
+        m.unfolded = mode == .peek && !name.hasSuffix("-linea"); defer { m.unfolded = false; if mode == .peek, !name.hasSuffix("-linea") { shot(name + "-linea", notch: notch, mode) } }
         let one = IslandSurface(notch: notch, bar: notch.height > 0 ? notch.height : 26, mode: mode, c)
         save(islandPicture(one, store), name)
     }
@@ -2013,7 +2018,7 @@ func reminderTests() {
     check(c.finished([(named, 60)]).title.hasSuffix("… terminó"), "un nombre largo no se come lo que pasó: \(c.finished([(named, 60)]).title)")
     check(idleSeconds() >= 0 && idleSeconds() < ProcessInfo.processInfo.systemUptime + 60, "segundos sin tocar el Mac")
     m.prefs.simple = false; check(IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height == 84, "sin texto mide lo de siempre")
-    m.peek = c.waiting(q); let tall = IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height; m.peek = nil
+    m.peek = c.waiting(q); m.unfolded = true; let tall = IslandMetrics.size(.peek, m, notch: .zero, bar: 26).height; (m.peek, m.unfolded) = (nil, false)
     m.prefs.simple = true; check(tall > 84 && tall <= 178, "con texto crece, con un tope: \(tall)")
     m.prefs.eventText = false
     check(c.waiting(q).text == nil && c.finished([(d, 720)]).text == nil && m.line(q) == nil && m.line(d) == nil && !m.help(q).contains("Google"), "con el texto apagado, como antes")
@@ -2047,7 +2052,8 @@ func reminderTests() {
     check(m.peek == nil, "si falta la línea, espera un momento")
     write([Lines.prompt("a"), ask]); spin(1)
     check(m.peek?.text?.body == ["¿Lo subo?"] && m.peek?.text?.small == "Sí  ·  No", "y el aviso trae la pregunta: \(String(describing: m.peek?.title))")
-    check((m.peek?.seconds ?? 0) >= 8 && c.surfaces.contains { $0.mode == .peek && $0.size.height > $0.geo.barHeight + 58 }, "más alto y con tiempo para leerlo")
+    check(m.peek?.seconds == 8 && c.surfaces.contains { $0.mode == .peek && $0.size.height <= $0.geo.barHeight + PeekLine.height }, "en una línea, y poco rato")
+    c.unfold(); check(c.surfaces.contains { $0.mode == .peek && $0.size.height > $0.geo.barHeight + 58 }, "desplegado, más alto")
     now("busy", -20); spin(0.3)
     let held = c.surfaces.contains { $0.mode == .peek && $0.pointerInside }       // the real pointer is on it: it stays, as it should
     if held { print("Aviso: el puntero está sobre la isla; no se prueba que el aviso se vaya solo"); c.dismissPeek() }
@@ -2368,6 +2374,8 @@ func askTests() {
     guard !IslandController.quiet() else { return }
     let card = come("13", qs, [s])!
     check(m.peek?.ask === card && m.peek?.veiled == false, "la pregunta sale como tarjeta")
+    check(m.peek?.gist == card.questions[0].text && IslandMetrics.size(.peek, m, notch: .zero, bar: 30).height == PeekLine.height, "plegada, en una línea con la pregunta: \(m.peek?.gist ?? "-")")
+    island.unfold(); check(m.unfolded, "y se despliega")
     let tall = IslandMetrics.size(.peek, m, notch: .zero, bar: 30).height
     m.call = IslandCall(app: "Zoom", muted: nil); island.dismissPeek(); m.peek = nil; island.tellWaiting(s, again: true)
     check(m.peek?.ask === card && m.peek?.veiled == true && m.peek?.button == "Contestar" && IslandMetrics.size(.peek, m, notch: .zero, bar: 30).height < tall, "en una llamada, sin abrirla: lo que pide no se ve")

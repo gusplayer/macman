@@ -107,7 +107,7 @@ struct IslandRoot: View {
 
     @ViewBuilder private var content: some View {
         switch surface.mode {
-        case .peek: if let a = model.peek?.ask, model.peek?.veiled == false { AskCard(item: a, controller: controller).settled(room).id(a.id).transition(.opacity) } else if let p = model.peek { PeekView(peek: p, controller: controller).settled(room).id(p.id).transition(.reveal) }
+        case .peek: if !model.unfolded, let p = model.peek { PeekLine(peek: p, controller: controller).settled(room).id(p.id).transition(.opacity) } else if let a = model.peek?.ask, model.peek?.veiled == false { AskCard(item: a, controller: controller).settled(room).id(a.id).transition(.opacity) } else if let p = model.peek { PeekView(peek: p, controller: controller).settled(room).id(p.id).transition(.reveal) }
         case .dictation: DictationHUD(model: model, controller: controller).settled(room).transition(.reveal)
         case .expanded: ExpandedView(model: model, controller: controller, store: store).settled(room).transition(.reveal)
         case .reply: if let r = model.reply { ReplyView(reply: r, controller: controller).settled(room).transition(.reveal) }
@@ -242,8 +242,8 @@ extension IslandModel {
 
 // MARK: - One event
 
-/// One thing at a time: what it is, in a circle of its color, and two lines. All of it can be pressed; two
-/// fingers up put it away.
+/// A notice unfolded: what it is, in a circle of its color, and two lines or what it quotes. All of it can be
+/// pressed; two fingers up put it away.
 struct PeekView: View {
     let peek: IslandPeek
     let controller: IslandController
@@ -273,13 +273,15 @@ struct PeekIcon: View {
     }
 }
 
-/// Where it leads, or the button of what it does.
+/// The button of what it does, and room for the cross.
 struct PeekEnd: View {
     let peek: IslandPeek
     let controller: IslandController
     var body: some View {
-        if peek.acts { IslandButton(peek.button) { controller.press(peek) } }
-        else { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.white.opacity(0.4)).accessibilityHidden(true) }
+        HStack(spacing: 4) {
+            if peek.acts { IslandButton(peek.button) { controller.press(peek) } }
+            Color.clear.frame(width: PeekLine.cross - 10, height: 1)          // the cross goes here, over the card
+        }
     }
 }
 
@@ -290,18 +292,12 @@ struct PeekCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @State private var hover = false
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topTrailing) {
             if peek.acts { padded } else {
                 Button { controller.press(peek) } label: { padded.background(.white.opacity(hover ? 0.08 : 0), in: .rect(cornerRadius: 16)).contentShape(Rectangle()) }
                     .buttonStyle(.islandWide).accessibilityLabel((peek.text?.spoken ?? peek.title + ". " + peek.detail) + ". " + peek.button)
             }
-            if hover {          // where macOS puts it on its notifications
-                Button { controller.dismissPeek() } label: {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).frame(width: 18, height: 18).background(Color(white: 0.3), in: .circle)
-                        .padding(4).contentShape(Rectangle())
-                }
-                .buttonStyle(.island).offset(x: 1, y: 3).help("Descartar").transition(.pop())
-            }
+            PeekCross(controller: controller).frame(height: peek.text == nil ? 58 : PeekText.top)
         }
         .padding(.horizontal, 6)
         .onHover { h in withAnimation(IslandMotion.page) { hover = h } }

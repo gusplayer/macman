@@ -44,7 +44,7 @@ import SwiftUI
     func card(_ name: String, _ i: AskItem?) {
         guard let i else { print("no card for", name); return }
         m.peek = IslandPeek(icon: "", color: .waits, title: "", detail: "", button: "", kind: .waits, sessions: [(i.session, 0)], ask: i) {}
-        shot(name, .peek); m.peek = nil
+        m.unfolded = true; shot(name, .peek); (m.peek, m.unfolded) = (nil, false)
     }
     let q = come(hook("AskUserQuestion", ["questions": [["question": "The old reports keep their dates in the sheet. How should I move them?", "header": "Reports", "multiSelect": false, "options": [
         ["label": "Copy and compare (recommended)", "description": "Copy the data and compare both results for a week. Nothing that works today is touched."],

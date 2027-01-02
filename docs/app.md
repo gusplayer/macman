@@ -18,7 +18,7 @@ at both sides of it; on other displays it is a small pill.
 - **Closed**, it shows the first of these that is going on: a critical problem, sessions waiting for you, a pomodoro, what is
   playing, your other sessions. Memory, processor, disk and battery only appear when something is wrong. If you prefer to see the
   gauges all the time, up to three on each side: Settings → Island → When closed, show → Always the measures.
-- **Two fingers** on the trackpad: sideways to turn the page, down to open the island, up to close it or put a notice away.
+- **Two fingers** on the trackpad: sideways to turn the page, down to open the island, up to close it. On a notice, down unfolds it and up or to a side puts it away.
 - Gauges, tools, order and faces can be changed, by dragging or by asking the assistant.
 - Profiles (normal, coding, meeting, battery) each remember their own settings.
 - **Pomodoro**: a work timer with breaks (25 + 5, 50 + 10 or 15 + 3 minutes, and a longer break every four). The closed
@@ -45,7 +45,7 @@ at both sides of it; on other displays it is a small pill.
 - The arrow on the right, or **Go**, leads to its exact tab in Warp, Terminal and iTerm, and to the project's window in VS Code, Cursor,
   Windsurf and VSCodium. macOS asks once before Macman can control Terminal or iTerm. Anywhere else it brings the app to the front.
 - Sessions in Claude Code's own panel inside VS Code or Cursor are listed too.
-- Notices show the question and its options, the command that needs permission, or what Claude says it did. A session stopped by an
+- Notices come as one thin line with a ✕. Rest the pointer on it, or swipe down, to unfold the question and its options, the command that needs permission, or what Claude says it did; move away and it folds. A session stopped by an
   error is orange and says why. An unanswered question is repeated after 5 minutes and when you come back to the Mac.
   To hide the text: Settings → Island → Show the text in notices.
 - **AI limits**: the account card shows the fullest account among those with sessions open, when it runs out or resets, and how
