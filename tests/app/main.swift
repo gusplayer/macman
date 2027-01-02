@@ -769,8 +769,9 @@ func tabTests() {
 
 /// Two fingers over the island, and the capsules beside it.
 @MainActor func fingersTest(_ c: IslandController, _ spin: (Double) -> Void) {
-    let s = c.surfaces[0], m = c.model, was = (m.sessions, m.media, m.pomodoro)
-    defer { (m.sessions, m.media, m.pomodoro) = was; c.close(); spin(0.7) }
+    let s = c.surfaces[0], m = c.model, was = (m.sessions, m.media, m.pomodoro, m.call), live = LiveStats.shared
+    live.given = { nil }; m.call = nil                   // neither the load of this Mac nor a call changes what is shown
+    defer { live.given = nil; (m.sessions, m.media, m.pomodoro, m.call) = was; c.close(); spin(0.7) }
     (m.sessions, m.media, m.pomodoro) = ([session("f1", "waiting", at: Date().timeIntervalSince1970)], nil, nil); c.update()
     c.swipe(.up, on: s); c.swipe(.left, on: s); check(s.mode == .compact, "cerrada, a los lados y arriba no hacen nada")
     c.swipe(.down, on: s); spin(0.6); check(s.mode == .expanded && m.page == .main, "hacia abajo se abre, en quien te espera")
@@ -784,7 +785,9 @@ func tabTests() {
     if let on = c.surfaces.first(where: { $0.mode == .peek }) { c.swipe(.up, on: on); spin(0.7); check(m.peek == nil && on.mode == .compact, "un aviso se quita hacia arriba") } else { check(false, "el aviso no salió") }
     guard m.prefs.simple else { return }
     m.pomodoro = Pomodoro(Pomodoro.plans[0]); c.update(); spin(0.2)
-    check(s.beside == [.pomodoro] + (LiveStats.shared.trouble == nil ? [] : [.gauge(LiveStats.shared.trouble!.wing)]) || LiveStats.shared.trouble?.level == .danger, "el pomodoro, en una cápsula al lado: \(s.beside)")
+    check(s.beside == [.pomodoro], "el pomodoro, en una cápsula al lado: \(s.beside)")
+    live.given = { (.memory, .busy) }; c.update(); check(s.beside == [.pomodoro, .gauge(.memory)], "y lo que va mal en el Mac, en otra: \(s.beside)")
+    live.given = { nil }; c.update()
     check(s.capsules.shown, "y se ve")
     c.open(.pomodoro, on: s, stay: true); spin(0.6)
     check(s.mode == .expanded && m.page == .pomodoro && s.beside.isEmpty, "la cápsula abre lo suyo")

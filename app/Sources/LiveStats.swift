@@ -28,6 +28,10 @@ final class LiveStats {
     /// After every sample (the island may have to appear).
     @ObservationIgnored var onSample: () -> Void = {}
 
+#if TESTING
+    /// What is wrong with the Mac, as a test says: the real figures change while it runs.
+    @ObservationIgnored var given: (() -> (wing: IslandWing, level: Level)?)?
+#endif
 #if SHOTS
     /// Made-up readings, for the pictures of the README.
     func demo() { (memUsedGB, cpuPct, diskFreeGiB, diskTotalGiB) = (memTotalGB * 0.58, 21, 212, 460) }

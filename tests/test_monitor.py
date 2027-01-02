@@ -12,6 +12,9 @@ from helpers import ROOT
 
 HOGS = "#!/bin/bash\nexit 0\n"
 
+# Two rounds of 3 s. A gap of half as much again counts as a Mac that slept, so with rounds of 1 s a busy Mac failed the test.
+TREND = {"MON_INTERVAL": 3, "MC_TREND_SECS": 6}
+
 
 class Loop(unittest.TestCase):
     def setUp(self):
@@ -120,7 +123,7 @@ class Loop(unittest.TestCase):
 
     def test_disk_falling_fast_is_told_before_it_is_full(self):
         self.now(disk=40)
-        self.start(MON_INTERVAL=1, MC_TREND_SECS=4)
+        self.start(**TREND)
         time.sleep(3)
         self.now(disk=30)
         self.assertEqual(self.wait(1)[0], "disk-critical")
@@ -128,7 +131,7 @@ class Loop(unittest.TestCase):
 
     def test_swap_growing_fast_with_little_disk_is_critical(self):
         self.now(disk=20, swap=1000)
-        self.start(MC_TREND_SECS=4)
+        self.start(**TREND)
         self.assertEqual(self.wait(1), ["disk-warn"])
         self.now(disk=20, swap=6000)
         self.assertEqual(self.wait(2)[:2], ["disk-warn", "mem-critical"])

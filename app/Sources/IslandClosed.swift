@@ -45,7 +45,10 @@ enum IslandActivity: Hashable, Identifiable {
 
 extension LiveStats {
     var trouble: (wing: IslandWing, level: Level)? {
-        IslandActivity.trouble(mem: memLevel == .danger || memStrained ? memLevel : .ok, disk: diskLevel, cpuBusy: cpuBusy, lowBattery: battery.map { $0.pct <= 15 && !$0.charging } ?? false)
+        #if TESTING
+        if let given { return given() }
+        #endif
+        return IslandActivity.trouble(mem: memLevel == .danger || memStrained ? memLevel : .ok, disk: diskLevel, cpuBusy: cpuBusy, lowBattery: battery.map { $0.pct <= 15 && !$0.charging } ?? false)
     }
 }
 
